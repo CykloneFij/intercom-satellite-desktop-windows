@@ -109,7 +109,6 @@ public:
 signals:
     /** The state, the problem or the kiosk list changed. */
     void changed();
-    void log(const QString &line);
 
 private:
     struct Stream {

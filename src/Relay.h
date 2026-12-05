@@ -27,11 +27,22 @@ class QWebSocket;
  * (even ids) are kiosks calling this app and go to its own server on 127.0.0.1; this app's (odd
  * ids) come from a local SOCKS5 proxy that reaches the kiosks; it takes only connections that sign
  * in with a secret made at each start, which proxy() carries.
+ *
+ * A tunnel that breaks keeps its streams for a moment: the next one resumes it with the gateway's
+ * secret, and both sides send again what the other has not acknowledged ("Carrying a call over a
+ * change of network" in docs/Relay.md).
  */
 class Relay : public QObject {
     Q_OBJECT
 public:
-    static constexpr quint8 OPEN = 1, DATA = 2, CLOSE = 3, OPENED = 4;
+    static constexpr quint8 OPEN = 1, DATA = 2, CLOSE = 3, OPENED = 4, ACK = 5;
+    /**
+     * An ack goes out after this many bytes of a stream at the latest; bytes not yet acknowledged
+     * are kept up to RETAIN for resending.
+     */
+    static constexpr qint64 ACK_EVERY = 64 * 1024, RETAIN = 8 << 20;
+    /** How long a broken tunnel's streams wait for the next one; the gateway waits 30 seconds. */
+    static constexpr int RESUME_MS = 25000;
     /** How long Home Assistant and the gateway get for each answer. */
     static constexpr int WAIT_MS = 15000;
     /** The ingress session is checked this often, which keeps it valid. */
@@ -150,13 +161,28 @@ private:
         bool opened = false, peerClosed = false, connected = false;
         /** A SOCKS client waiting for the gateway's answer; it gets ok or fail. */
         QByteArray okReply, failReply;
+        /** Bytes of the gateway's data that arrived, and what the last ack said. */
+        quint64 got = 0, ackSent = 0;
+        /** Data sent and not yet acknowledged, from byte keepFrom on. */
+        QList<QByteArray> keep;
+        quint64 keepFrom = 0;
     };
 
     void set(State s, Problem p, const QString &detail);
     void connectNow();
     void fail(Problem p, const QString &detail);
     void retry(bool wasUp);
-    void closeSession(const QString &why);
+    /**
+     * Ends the session. With keep, a tunnel that was up is cut without a close, and its streams
+     * wait for the next one.
+     */
+    void closeSession(const QString &why, bool keep = true);
+    /** The gateway's welcome: takes over the streams on a resume, else drops old ones. */
+    void welcomed(const QJsonObject &m);
+    void sendData(Stream *s, const QByteArray &bytes);
+    void ack(Stream *s);
+    /** Forgets the stream's kept bytes before byte n; returns how many. */
+    static qint64 trim(Stream *s, quint64 n);
 
     void haMessage(const QString &text);
     void openTunnel();
@@ -193,14 +219,21 @@ private:
     QString settleWhy;
     /** A change of network held back during a call, empty for none. */
     QString heldWhy;
-    /** Pings without an answer yet, and whether each side ever answered one on this connection. */
-    bool haPongDue = false, tunnelPongDue = false, haPongs = false, gatewayPongs = false;
+    /** Pings without an answer yet, and whether Home Assistant ever answered one on this connection. */
+    bool haPongDue = false, tunnelPongDue = false, haPongs = false;
     /** When the last ping went out, by the wall clock, which also runs during standby. */
     qint64 lastPing = 0;
 
     int tunnelPort = 0;
     QJsonArray kioskList;
     QHash<quint32, Stream *> streams;
+    /** The gateway's secret to resume the tunnel with. */
+    QString resumeSecret;
+    /** When the tunnel broke and kept its streams, 0 when it did not. */
+    qint64 lostAt = 0;
+    /** Sent bytes kept for resending, all streams. */
+    qint64 retained = 0;
+    QTimer lostTimer;
     quint32 lastId = 0xffffffff;  // the last odd id this side gave out
 
     QTcpServer socks;

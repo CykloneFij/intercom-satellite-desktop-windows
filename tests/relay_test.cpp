@@ -39,6 +39,13 @@ public:
     int tunnels = 0;
     /** Whether the gateway answers the keepalive, as it does since it knows it. */
     bool pongs = true;
+    /** Every hello; and what the gateway got per stream when it resumes, empty for no resume. */
+    QList<QJsonObject> hellos;
+    QJsonObject resumeGot;
+    /** Refuses the next try to resume with this error, as once only. */
+    QString resumeError;
+    /** Each tunnel connection's close reason as it ended, empty for one cut without a close. */
+    QStringList closeReasons;
 
     FakeHome() {
         server.listen(QHostAddress::LocalHost, 0);
@@ -104,19 +111,35 @@ public:
                 return;
             }
             hello = parse(t);
-            if (!welcomeError.isEmpty())
+            hellos << hello;
+            if (!resumeError.isEmpty() && !hello.value("resume").toString().isEmpty()) {
+                ws->sendTextMessage(text({{"type", "error"}, {"message", resumeError}}));
+                resumeError.clear();
+                return;
+            }
+            if (!welcomeError.isEmpty()) {
                 ws->sendTextMessage(text({{"type", "error"}, {"message", welcomeError}}));
-            else
-                ws->sendTextMessage(text(
-                    {{"type", "welcome"},
-                     {"port", 2330},
-                     {"kiosks", QJsonArray{QJsonObject{{"id", "k1"}, {"name", "Kitchen"},
-                                                       {"address", "10.0.0.5"}, {"port", 2324}}}}}));
+                return;
+            }
+            QJsonObject welcome{{"type", "welcome"},
+                                {"port", 2330},
+                                {"kiosks", QJsonArray{QJsonObject{{"id", "k1"}, {"name", "Kitchen"},
+                                                                  {"address", "10.0.0.5"},
+                                                                  {"port", 2324}}}}};
+            // Like the gateway since it can resume: a session for who asks, and on resume
+            // what it got.
+            welcome.insert("session", "geheim");
+            if (hello.value("resume").toString() == "geheim" && !resumeGot.isEmpty()) {
+                welcome.insert("resumed", true);
+                welcome.insert("got", resumeGot);
+            }
+            ws->sendTextMessage(text(welcome));
         });
         connect(ws, &QWebSocket::binaryMessageReceived, ws,
                 [this](const QByteArray &b) { frames << b; });
         connect(ws, &QWebSocket::disconnected, ws, [this, ws] {
             closeReason = ws->closeReason();
+            closeReasons << ws->closeReason();
             ws->deleteLater();
         });
     }
@@ -254,6 +277,88 @@ private slots:
         QCOMPARE(home.take(Relay::CLOSE), frame(Relay::CLOSE, 3));
     }
 
+    /**
+     * A tunnel that breaks keeps its streams: the next one resumes it, says what arrived and
+     * sends again what the gateway did not get; the app's own connection stays.
+     */
+    void resumesABrokenTunnel() {
+        QTcpServer local;
+        QVERIFY(local.listen(QHostAddress::LocalHost, 0));
+        FakeHome home;
+        Relay relay(settings(home, local.serverPort()));
+        relay.start();
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        QCOMPARE(home.hello.value("resume").toString(), QString());
+        home.tunnel->sendBinaryMessage(frame(Relay::OPEN, 2));
+        home.tunnel->sendBinaryMessage(frame(Relay::DATA, 2, "GET /"));
+        QTRY_VERIFY(local.hasPendingConnections());
+        QTcpSocket *app = local.nextPendingConnection();
+        QVERIFY(!home.take(Relay::OPENED).isEmpty());
+        app->write("200 OK");
+        QCOMPARE(home.take(Relay::DATA), frame(Relay::DATA, 2, "200 OK"));
+
+        // The gateway got none of it: the answer is lost with the tunnel, cut by a new network.
+        home.resumeGot = QJsonObject{{"2", 0}};
+        relay.reconnect("the network changed");
+        QTRY_COMPARE(home.tunnels, 2);
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        QCOMPARE(home.hello.value("resume").toString(), QString("geheim"));
+        QCOMPARE(home.hello.value("got").toObject().value("2").toInt(), 5);
+        QCOMPARE(home.take(Relay::DATA), frame(Relay::DATA, 2, "200 OK"));
+        home.tunnel->sendBinaryMessage(frame(Relay::DATA, 2, "more"));
+        QByteArray got;
+        QTRY_COMPARE(got += app->readAll(), QByteArray("GET /more"));
+        QCOMPARE(app->state(), QAbstractSocket::ConnectedState);
+    }
+
+    /** A gateway that does not resume: the streams of the broken tunnel are closed. */
+    void dropsTheStreamsWhenNotResumed() {
+        QTcpServer local;
+        QVERIFY(local.listen(QHostAddress::LocalHost, 0));
+        FakeHome home;
+        Relay relay(settings(home, local.serverPort()));
+        relay.start();
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        home.tunnel->sendBinaryMessage(frame(Relay::OPEN, 2));
+        QTRY_VERIFY(local.hasPendingConnections());
+        QTcpSocket *app = local.nextPendingConnection();
+        QVERIFY(!home.take(Relay::OPENED).isEmpty());
+        relay.reconnect("the network changed");
+        QTRY_COMPARE(home.tunnels, 2);
+        QCOMPARE(home.hello.value("resume").toString(), QString("geheim"));
+        QTRY_COMPARE(app->state(), QAbstractSocket::UnconnectedState);
+    }
+
+    /** A pause closes the tunnel on purpose: the next one is new. */
+    void aPauseIsNotResumed() {
+        FakeHome home;
+        Relay relay(settings(home));
+        relay.start();
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        relay.setPaused(true);
+        relay.setPaused(false);
+        QTRY_COMPARE(home.tunnels, 2);
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        QCOMPARE(home.hello.value("resume").toString(), QString());
+    }
+
+    /** The app acknowledges what arrived, after 64 KB at the latest. */
+    void acknowledges() {
+        QTcpServer local;
+        QVERIFY(local.listen(QHostAddress::LocalHost, 0));
+        FakeHome home;
+        Relay relay(settings(home, local.serverPort()));
+        relay.start();
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        home.tunnel->sendBinaryMessage(frame(Relay::OPEN, 2));
+        QVERIFY(!home.take(Relay::OPENED).isEmpty());
+        for (int i = 0; i < 3; i++)
+            home.tunnel->sendBinaryMessage(frame(Relay::DATA, 2, QByteArray(30000, 'x')));
+        QByteArray ack = home.take(Relay::ACK);
+        QCOMPARE(ack.size(), 13);
+        QVERIFY(qFromBigEndian<quint64>(ack.constData() + 5) >= quint64(Relay::ACK_EVERY));
+    }
+
     /** The app reaches a kiosk through the SOCKS proxy. */
     void outgoingStream() {
         FakeHome home;
@@ -331,7 +436,7 @@ private slots:
         QTRY_COMPARE(relay.state(), Relay::State::Connected);
     }
 
-    /** A gateway that answered pings and stops: the tunnel is gone and opens anew. */
+    /** A gateway that does not answer a ping: the tunnel is gone and opens anew. */
     void silentGatewayReconnects() {
         FakeHome home;
         Relay relay(settings(home));
@@ -347,22 +452,6 @@ private slots:
         QTRY_COMPARE(relay.state(), Relay::State::Connected);
     }
 
-    /** A gateway from before the keepalive never answers it and keeps its tunnel. */
-    void olderGatewayKeepsItsTunnel() {
-        FakeHome home;
-        home.pongs = false;
-        Relay relay(settings(home));
-        relay.pongWaitMs = 300;
-        relay.start();
-        QTRY_COMPARE(relay.state(), Relay::State::Connected);
-        relay.ping();
-        QTest::qWait(500);
-        relay.ping();
-        QTest::qWait(500);
-        QCOMPARE(home.tunnels, 1);
-        QCOMPARE(relay.state(), Relay::State::Connected);
-    }
-
     void reconnectsOnRequest() {
         FakeHome home;
         Relay relay(settings(home));
@@ -371,7 +460,7 @@ private slots:
         relay.reconnect("the network changed");
         QTRY_COMPARE(home.tunnels, 2);
         QTRY_COMPARE(relay.state(), Relay::State::Connected);
-        QTRY_COMPARE(home.closeReason, QString("reconnecting"));
+        QCOMPARE(home.hello.value("resume").toString(), QString("geheim"));
     }
 
     // A new network: the relay says so at once, and reconnects only after a moment.
@@ -443,6 +532,35 @@ private slots:
         calling = false;
         relay.catchUp();
         QTRY_COMPARE(home.tunnels, 2);
+    }
+
+    /**
+     * A try to resume that fails is cut, not closed: a normal close would make the gateway give
+     * up the streams. The next try resumes them.
+     */
+    void aFailedTryToResumeIsCut() {
+        QTcpServer local;
+        QVERIFY(local.listen(QHostAddress::LocalHost, 0));
+        FakeHome home;
+        Relay relay(settings(home, local.serverPort()));
+        relay.start();
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        home.tunnel->sendBinaryMessage(frame(Relay::OPEN, 2));
+        QTRY_VERIFY(local.hasPendingConnections());
+        QTcpSocket *app = local.nextPendingConnection();
+        QVERIFY(!home.take(Relay::OPENED).isEmpty());
+
+        home.resumeGot = QJsonObject{{"2", 0}};
+        home.resumeError = "the gateway is busy";
+        relay.reconnect("the network changed");
+        QTRY_COMPARE(home.tunnels, 2);
+        QTRY_COMPARE(home.closeReasons.size(), 2);
+        QCOMPARE(home.closeReasons[1], QString());
+        QTRY_COMPARE_WITH_TIMEOUT(home.tunnels, 3, 10000);
+        QTRY_COMPARE(relay.state(), Relay::State::Connected);
+        QCOMPARE(home.hello.value("resume").toString(), QString("geheim"));
+        QVERIFY(home.hello.value("got").toObject().contains("2"));
+        QCOMPARE(app->state(), QAbstractSocket::ConnectedState);
     }
 
     /** Only who knows the secret gets through the proxy: other processes reach 127.0.0.1 too. */

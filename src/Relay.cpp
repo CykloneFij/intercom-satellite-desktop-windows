@@ -90,6 +90,13 @@ Relay::Relay(Settings s, QObject *parent) : QObject(parent), settings(std::move(
                                   {"session", session}}));
     });
     connect(&pingTimer, &QTimer::timeout, this, &Relay::ping);
+    lostTimer.setSingleShot(true);
+    connect(&lostTimer, &QTimer::timeout, this, [this] {
+        if (!lostAt) return;
+        if (!streams.isEmpty())
+            qCInfo(lcRelay) << streams.size() << "stream(s) closed, not resumed in time";
+        dropAll();
+    });
     settleTimer.setSingleShot(true);
     connect(&settleTimer, &QTimer::timeout, this, [this] {
         if (busy && busy()) {
@@ -134,7 +141,7 @@ void Relay::stop() {
     heldWhy.clear();
     retryTimer.stop();
     settleTimer.stop();
-    closeSession("stopped");
+    closeSession("stopped", false);
     socks.close();
     set(State::Off, Problem::None, {});
 }
@@ -147,7 +154,7 @@ void Relay::setPaused(bool p) {
     if (p) {
         retryTimer.stop();
         settleTimer.stop();
-        closeSession("paused, kiosks reached directly");
+        closeSession("paused, kiosks reached directly", false);
         set(State::Paused, Problem::None, {});
     } else {
         backoffMs = 5000;
@@ -231,14 +238,14 @@ void Relay::ping() {
 }
 
 /**
- * A side that answered pings before and now does not is gone. One that never answered is not
- * judged by it: a gateway from before the keepalive, or a proxy that keeps pings to itself.
+ * A gateway that does not answer is gone; so is Home Assistant when it answered before, since a
+ * proxy in front of it may keep pings to itself.
  */
 void Relay::pongMissing() {
     if (!tunnelUp) return;
-    QString who = haPongDue && haPongs           ? QStringLiteral("Home Assistant")
-                  : tunnelPongDue && gatewayPongs ? QStringLiteral("the gateway")
-                                                  : QString();
+    QString who = tunnelPongDue              ? QStringLiteral("the gateway")
+                  : haPongDue && haPongs ? QStringLiteral("Home Assistant")
+                                         : QString();
     if (!who.isEmpty()) reconnect("no answer to the ping from " + who);
 }
 
@@ -330,28 +337,45 @@ void Relay::retry(bool wasUp) {
     }
 }
 
-void Relay::closeSession(const QString &why) {
+void Relay::closeSession(const QString &why, bool keep) {
     waitTimer.stop();
     validateTimer.stop();
     pingTimer.stop();
     pongTimer.stop();
-    haPongDue = tunnelPongDue = haPongs = gatewayPongs = false;
+    haPongDue = tunnelPongDue = haPongs = false;
     lastPing = 0;
     bool wasUp = tunnelUp;
     tunnelUp = false;
-    dropAll();
+    // A tunnel that was up is resumed by the next one: its streams wait, and the gateway, cut
+    // without a close, waits for it too.
+    bool lose = keep && running && wasUp;
+    if (lose) {
+        lostAt = QDateTime::currentMSecsSinceEpoch();
+        lostTimer.start(RESUME_MS);
+        qCInfo(lcRelay) << "tunnel lost, keeping" << streams.size() << "stream(s) to resume";
+    } else if (!keep || !lostAt) {
+        dropAll();
+    }
     if (tunnel) {
         QPointer<QWebSocket> t = tunnel;
         tunnel = nullptr;
         t->disconnect(this);
-        // With a reason the gateway logs; a gateway that does not answer is cut.
-        t->close(QWebSocketProtocol::CloseCodeNormal, why.left(120));
-        QTimer::singleShot(2000, t, [t] {
-            if (t) t->abort();
-        });
-        QTimer::singleShot(2500, t, [t] {
-            if (t) t->deleteLater();
-        });
+        if (lose || (keep && lostAt)) {
+            // Cut, not closed: also a try to resume that failed. A normal close would tell the
+            // gateway the tunnel ends on purpose, and should it have taken this connection over
+            // already, it would give up the streams that are still to be resumed.
+            t->abort();
+            t->deleteLater();
+        } else {
+            // With a reason the gateway logs; a gateway that does not answer is cut.
+            t->close(QWebSocketProtocol::CloseCodeNormal, why.left(120));
+            QTimer::singleShot(2000, t, [t] {
+                if (t) t->abort();
+            });
+            QTimer::singleShot(2500, t, [t] {
+                if (t) t->deleteLater();
+            });
+        }
     }
     if (ha) {
         QWebSocket *h = ha;
@@ -360,7 +384,7 @@ void Relay::closeSession(const QString &why) {
         h->abort();
         h->deleteLater();
     }
-    if (wasUp) qCInfo(lcRelay) << "tunnel closed";
+    if (wasUp && !lose) qCInfo(lcRelay) << "tunnel closed";
 }
 
 void Relay::haMessage(const QString &message) {
@@ -418,12 +442,21 @@ void Relay::openTunnel() {
     QWebSocket *t = tunnel;
     connect(t, &QWebSocket::connected, this, [this, t] {
         if (t != tunnel) return;
-        t->sendTextMessage(text({{"type", "hello"},
-                                 {"id", settings.id},
-                                 {"name", settings.name},
-                                 {"version", settings.version},
-                                 {"tls", settings.tls},
-                                 {"token", settings.helloToken ? settings.helloToken() : QString()}}));
+        QJsonObject hello{{"type", "hello"},
+                          {"id", settings.id},
+                          {"name", settings.name},
+                          {"version", settings.version},
+                          {"tls", settings.tls},
+                          {"token", settings.helloToken ? settings.helloToken() : QString()},
+                          {"resume", QString()}};
+        if (lostAt && QDateTime::currentMSecsSinceEpoch() - lostAt <= RESUME_MS) {
+            QJsonObject got;
+            for (const Stream *s : std::as_const(streams))
+                got.insert(QString::number(s->id), double(s->got));
+            hello.insert("resume", resumeSecret);
+            hello.insert("got", got);
+        }
+        t->sendTextMessage(text(hello));
     });
     connect(t, &QWebSocket::textMessageReceived, this, &Relay::tunnelMessage);
     connect(t, &QWebSocket::binaryMessageReceived, this, &Relay::tunnelFrame);
@@ -448,7 +481,9 @@ void Relay::tunnelMessage(const QString &message) {
         kioskList = m.value("kiosks").toArray();
         tunnelUp = true;
         backoffMs = 5000;
-        qCInfo(lcRelay).noquote() << QString("connected through %1, port %2, %3 kiosk(s)")
+        welcomed(m);
+        qCInfo(lcRelay).noquote() << QString("%1 through %2, port %3, %4 kiosk(s)")
+                                         .arg(m.value("resumed").toBool() ? "resumed" : "connected")
                                          .arg(settings.slug)
                                          .arg(tunnelPort)
                                          .arg(kioskList.size());
@@ -459,7 +494,6 @@ void Relay::tunnelMessage(const QString &message) {
         emit changed();
     } else if (type == "pong") {
         tunnelPongDue = false;
-        gatewayPongs = true;
     } else if (type == "kiosks") {
         kioskList = m.value("kiosks").toArray();
         emit changed();
@@ -479,7 +513,8 @@ void Relay::tunnelEnded(const QString &why) {
 // ---------------------------------------------------------------- streams
 
 void Relay::sendFrame(quint8 type, quint32 id, const QByteArray &payload) {
-    if (!tunnel) return;
+    // Not before the welcome: the hello comes first.
+    if (!tunnel || !tunnelUp) return;
     QByteArray f(5, '\0');
     f[0] = char(type);
     qToBigEndian(id, f.data() + 1);
@@ -509,7 +544,14 @@ void Relay::tunnelFrame(const QByteArray &frame) {
         }
         break;
     case DATA:
-        if (s) deliver(s, payload);
+        if (s) {
+            s->got += quint64(payload.size());
+            if (s->got - s->ackSent >= quint64(ACK_EVERY)) ack(s);
+            deliver(s, payload);
+        }
+        break;
+    case ACK:
+        if (s && payload.size() == 8) retained -= trim(s, qFromBigEndian<quint64>(payload.constData()));
         break;
     case CLOSE:
         if (s) remoteClose(s);
@@ -551,7 +593,70 @@ void Relay::incoming(quint32 id) {
 
 void Relay::pump(Stream *s) {
     if (!s->socket || !s->opened) return;
-    while (s->socket->bytesAvailable() > 0) sendFrame(DATA, s->id, s->socket->read(CHUNK));
+    while (s->socket && s->socket->bytesAvailable() > 0) sendData(s, s->socket->read(CHUNK));
+}
+
+void Relay::sendData(Stream *s, const QByteArray &bytes) {
+    if (retained + bytes.size() > RETAIN) {
+        qCWarning(lcRelay) << "stream" << s->id << "has more unacknowledged data than it may keep";
+        return drop(s->id, true);
+    }
+    s->keep.append(bytes);
+    retained += bytes.size();
+    sendFrame(DATA, s->id, bytes);
+}
+
+void Relay::ack(Stream *s) {
+    if (!tunnelUp) return;
+    QByteArray n(8, '\0');
+    qToBigEndian(s->got, n.data());
+    sendFrame(ACK, s->id, n);
+    s->ackSent = s->got;
+}
+
+qint64 Relay::trim(Stream *s, quint64 n) {
+    qint64 freed = 0;
+    while (!s->keep.isEmpty()) {
+        const QByteArray &k = s->keep.first();
+        quint64 end = s->keepFrom + quint64(k.size());
+        if (end <= n) {
+            freed += k.size();
+            s->keepFrom = end;
+            s->keep.removeFirst();
+            continue;
+        }
+        if (n > s->keepFrom) {
+            qsizetype cut = qsizetype(n - s->keepFrom);
+            s->keep.first() = k.mid(cut);
+            s->keepFrom = n;
+            freed += cut;
+        }
+        break;
+    }
+    return freed;
+}
+
+void Relay::welcomed(const QJsonObject &m) {
+    lostTimer.stop();
+    bool resumed = m.value("resumed").toBool() && lostAt;
+    QJsonObject got = m.value("got").toObject();
+    const QList<quint32> ids = streams.keys();
+    int carried = 0;
+    for (quint32 id : ids) {
+        Stream *s = streams.value(id);
+        QString k = QString::number(id);
+        if (!resumed || !got.contains(k)) {
+            drop(id, false);
+            continue;
+        }
+        retained -= trim(s, quint64(got.value(k).toDouble()));
+        s->ackSent = s->got;
+        for (const QByteArray &b : std::as_const(s->keep)) sendFrame(DATA, id, b);
+        carried++;
+    }
+    if (resumed) qCInfo(lcRelay) << "tunnel resumed," << carried << "stream(s) carried over";
+    resumeSecret = m.value("session").toString();
+    lostAt = 0;
 }
 
 void Relay::deliver(Stream *s, const QByteArray &bytes) {
@@ -577,6 +682,7 @@ void Relay::remoteClose(Stream *s) {
 void Relay::drop(quint32 id, bool tell) {
     Stream *s = streams.take(id);
     if (!s) return;
+    retained -= trim(s, ~quint64(0));
     if (tell && !s->peerClosed && tunnel) sendFrame(CLOSE, id);
     if (QTcpSocket *socket = s->socket) {
         socket->disconnect(this);
@@ -594,6 +700,8 @@ void Relay::drop(quint32 id, bool tell) {
 }
 
 void Relay::dropAll() {
+    lostAt = 0;
+    lostTimer.stop();
     const QList<quint32> ids = streams.keys();
     for (quint32 id : ids) drop(id, false);
 }

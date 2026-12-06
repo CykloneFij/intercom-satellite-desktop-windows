@@ -93,7 +93,7 @@ bool Engine::start(QString *error, bool mdns) {
     restartRelay();
     if (mdns) {
         discovery = std::make_unique<Discovery>(config.id(), config.name(), APP_VERSION,
-                                                config.port());
+                                                config.port(), config.tls());
         connect(discovery.get(), &Discovery::found, this, &Engine::found);
         connect(discovery.get(), &Discovery::gatewayFound, this, &Engine::gatewayFound);
         if (!discovery->start()) {

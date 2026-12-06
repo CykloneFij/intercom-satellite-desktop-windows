@@ -18,7 +18,9 @@
 class Discovery : public QObject {
     Q_OBJECT
 public:
-    Discovery(QString id, QString name, QString version, int port, QObject *parent = nullptr);
+    /** tls: whether this intercom takes calls with TLS, which the kiosks and the gateway read. */
+    Discovery(QString id, QString name, QString version, int port, bool tls,
+              QObject *parent = nullptr);
     /** Says goodbye, so others notice at once that this intercom left or restarts elsewhere. */
     ~Discovery() override;
     /** False when the mDNS port can't be used; adding kiosks by address still works. */
@@ -62,6 +64,7 @@ private:
 
     QString id, name, version, instance, hostName, error;
     int port;
+    bool tls;
     QUdpSocket socket;
     QTimer timer;
     int ticks = 0;

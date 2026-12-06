@@ -72,12 +72,14 @@ quint16 get16(const QByteArray &d, int at) {
 }
 }  // namespace
 
-Discovery::Discovery(QString id, QString name, QString version, int port, QObject *parent)
+Discovery::Discovery(QString id, QString name, QString version, int port, bool tls,
+                     QObject *parent)
     : QObject(parent),
       id(std::move(id)),
       name(std::move(name)),
       version(std::move(version)),
-      port(port) {
+      port(port),
+      tls(tls) {
     instance = "ks-" + this->id + "." + SERVICE;
     hostName = "intercom-" + this->id.left(8) + ".local";
     connect(&socket, &QUdpSocket::readyRead, this, &Discovery::read);
@@ -199,7 +201,7 @@ QByteArray Discovery::records(const QHostAddress &ip, bool goodbye) const {
     QByteArray txt;
     const QList<QPair<QString, QString>> items = {
         {"id", id}, {"name", name}, {"version", version},
-        {"port", QString::number(port)}, {"tls", "0"}};
+        {"port", QString::number(port)}, {"tls", tls ? "1" : "0"}};
     for (const auto &[k, v] : items) {
         QByteArray item = (k + "=" + v).toUtf8().left(255);
         txt.append(char(item.size())).append(item);

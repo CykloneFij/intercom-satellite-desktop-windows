@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QNetworkInformation>
 #include <QNetworkReply>
 #include <QUrl>
 #include <QUuid>
@@ -62,6 +63,9 @@ Engine::Engine(Config &config, QObject *parent)
     connect(&timeout, &QTimer::timeout, this, [this] { endIf(timeoutCall, timeoutReason, true); });
     connect(&refreshTimer, &QTimer::timeout, this, &Engine::refresh);
     connect(&pingTimer, &QTimer::timeout, this, [this] {
+        // The kiosk pings such a call every 5 seconds; this side notices a dead link as soon.
+        if (link && isResumable && currentState == "in_call" && now() - lastPong > LINK_DEAD_MS)
+            return linkLost(callId);
         if (link) link->ping();
         for (const auto &l : std::as_const(announcementLinks))
             if (l) l->ping();
@@ -103,7 +107,14 @@ bool Engine::start(QString *error, bool mdns) {
         }
     }
     refreshTimer.start(20000);
-    pingTimer.start(15000);
+    pingTimer.start(5000);
+    // A call reached directly follows the computer to another network.
+    if (QNetworkInformation::loadDefaultBackend())
+        if (QNetworkInformation *n = QNetworkInformation::instance())
+            connect(n, &QNetworkInformation::transportMediumChanged, this, [this] {
+                refresh();
+                QTimer::singleShot(0, this, &Engine::moveCall);
+            });
     refresh();
     emit changed();
     return true;
@@ -199,7 +210,8 @@ QJsonObject Engine::self(const Peer &target) const {
             {"address", Discovery::localIp()},
             {"port", relayPort > 0 ? relayPort : endpointPort()},
             {"version", APP_VERSION},
-            {"tls", config.tls()}};
+            {"tls", config.tls()},
+            {"reconnects", target.resume}};
 }
 
 // ---------------------------------------------------------------- kiosks
@@ -351,6 +363,7 @@ void Engine::fetchIdentity(const QString &key, bool again) {
         p.name = j.value("name").toString();
         p.version = j.value("version").toString();
         p.video = j.value("video").toBool();
+        p.resume = j.value("resume").toBool();
         if (p.id == config.id()) {
             peers.remove(key);
             emit changed();
@@ -514,6 +527,7 @@ void Engine::call(const QString &addressKey, bool withCamera) {
     bool camera = withCamera && target.video && config.video();
     callId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     peer = target;
+    isResumable = target.resume;
     isOutgoing = true;
     isBroadcast = false;
     connectedAt = 0;
@@ -715,6 +729,9 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
     callId = id;
     isOutgoing = false;
     isBroadcast = kind == "broadcast";
+    // A kiosk that takes resume reports it in its identity; the gateway, whose bridges call
+    // from no listed peer, says it in the call.
+    isResumable = !isBroadcast && (takesResume(caller.id) || from.value("resume").toBool());
     isHandsFree = false;
     isSending = false;
     connectedAt = 0;
@@ -736,7 +753,9 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
             }, proxyFor(caller));
     }
     emit changed();
-    return {{"status", isBroadcast ? "listening" : "ringing"}, {"video", config.video()}};
+    return {{"status", isBroadcast ? "listening" : "ringing"},
+            {"video", config.video()},
+            {"reconnects", isResumable}};
 }
 
 void Engine::answer(bool withCamera) {
@@ -824,6 +843,8 @@ void Engine::connectAudio(const Peer &p, const QString &id) {
     connect(ws, &QWebSocket::errorOccurred, this, [this, ws, id](QAbstractSocket::SocketError) {
         if (link == ws) return;
         qCWarning(lcCall).noquote() << "audio connection failed:" << ws->errorString();
+        ws->deleteLater();
+        if (isReconnecting && id == callId) return retryResumeLater(id);
         endIf(id, tr("Audio connection failed: %1").arg(ws->errorString()), false);
     });
     ws->open(socketUrl(p, "/api/intercom/audio/" + id, wire.token(id, config.id())));
@@ -831,22 +852,24 @@ void Engine::connectAudio(const Peer &p, const QString &id) {
 
 void Engine::attach(const QString &id, QWebSocket *socket) {
     if (!socket->parent()) socket->setParent(this);
+    if (isReconnecting && id == callId && currentState == "in_call" && !link) {
+        link = socket;
+        watchLink(id, socket);
+        isReconnecting = false;
+        timeout.stop();
+        detailText.clear();
+        qCInfo(lcCall).noquote() << "voice back with" << who(peer);
+        socket->sendTextMessage(text({{"type", "talk"}, {"on", isSending}}));
+        emit changed();
+        return;
+    }
     if (id != callId || !(currentState == "connecting" || currentState == "listening") || link) {
         socket->close();
         socket->deleteLater();
         return;
     }
     link = socket;
-    connect(socket, &QWebSocket::binaryMessageReceived, this, [this, socket](const QByteArray &b) {
-        if (socket == link) audio.play(b);
-    });
-    connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &t) {
-        if (socket == link) message(t);
-    });
-    connect(socket, &QWebSocket::disconnected, this, [this, socket, id] {
-        socket->deleteLater();
-        if (socket == link) endIf(id, tr("Connection ended"), false);
-    });
+    watchLink(id, socket);
     bool sound = audio.start(!isBroadcast);
     if (!sound) {
         qCWarning(lcApp).noquote() << "sound:" << audio.problem();
@@ -868,6 +891,154 @@ void Engine::attach(const QString &id, QWebSocket *socket) {
         socket->sendTextMessage(text({{"type", "talk"}, {"on", false}}));
     }
     emit changed();
+}
+
+void Engine::watchLink(const QString &id, QWebSocket *socket) {
+    lastPong = now();
+    connect(socket, &QWebSocket::binaryMessageReceived, this, [this, socket](const QByteArray &b) {
+        if (socket == link) audio.play(b);
+    });
+    connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &t) {
+        if (socket == link) message(t);
+    });
+    connect(socket, &QWebSocket::pong, this, [this, socket] {
+        if (socket == link) lastPong = now();
+    });
+    connect(socket, &QWebSocket::disconnected, this, [this, socket, id] {
+        socket->deleteLater();
+        if (socket != link) return;
+        // Closed without an end: a kiosk that takes the call back holds it meanwhile.
+        if (isResumable && id == callId && currentState == "in_call") linkLost(id);
+        else endIf(id, tr("Connection ended"), false);
+    });
+}
+
+// ---------------------------------------------------------------- resume
+
+bool Engine::takesResume(const QString &id) const {
+    if (id.isEmpty()) return false;
+    for (const Peer &p : std::as_const(peers))
+        if (p.id == id && p.resume) return true;
+    return false;
+}
+
+void Engine::linkLost(const QString &id) {
+    if (id != callId || currentState != "in_call") return;
+    QPointer<QWebSocket> old = link;
+    link = nullptr;
+    if (old) {
+        old->disconnect(this);
+        old->abort();
+        old->deleteLater();
+    }
+    delete videoLink;
+    videoLink = nullptr;
+    if (!isReconnecting) {
+        isReconnecting = true;
+        detailText = tr("Reconnecting …");
+        qCInfo(lcCall).noquote() << "voice link with" << who(peer) << "lost, resuming the call";
+        arm(RESUME_MS, tr("The connection was lost"));
+        emit changed();
+        // The kiosks reached directly are checked now, so the relay takes over when they are gone.
+        refresh();
+    }
+    startResume(id);
+}
+
+void Engine::moveCall() {
+    if (!isResumable || peer.viaRelay) return;
+    if (currentState == "in_call") linkLost(callId);
+    else if (currentState == "calling" || currentState == "ringing") startResume(callId);
+}
+
+void Engine::startResume(const QString &id) {
+    if (id.isEmpty() || id != callId || id == resuming) return;
+    resumeRetry.stop(); // this one goes first
+    resuming = id;
+    QTimer::singleShot(0, this, [this, id] { resume(id); });
+}
+
+void Engine::retryResumeLater(const QString &id) {
+    if (resuming == id) resuming.clear();
+    resumeRetry.disconnect();
+    connect(&resumeRetry, &QTimer::timeout, this, [this, id] { startResume(id); });
+    resumeRetry.setSingleShot(true);
+    resumeRetry.start(RESUME_RETRY_MS);
+}
+
+// The tunnel came up or its kiosk list changed: a call waiting for a path sends resume now, not
+// with its next try.
+void Engine::resumeThroughRelay() {
+    if (isResumable && isReconnecting && currentState == "in_call" && relay &&
+        relay->port() > 0 && resuming.isEmpty())
+        startResume(callId);
+}
+
+bool Engine::resumeLive() const {
+    return currentState == "calling" || currentState == "ringing" ||
+           (currentState == "in_call" && isReconnecting);
+}
+
+void Engine::resume(const QString &id) {
+    if (id != callId || peer.id.isEmpty() || !resumeLive()) {
+        if (resuming == id) resuming.clear();
+        return;
+    }
+    std::optional<Peer> path = pathTo(peer);
+    if (!path) return retryResumeLater(id);
+    Peer target = *path;
+    int port = target.viaRelay && relay ? relay->port() : endpointPort();
+    QJsonObject body{{"action", "resume"},
+                     {"from", QJsonObject{{"port", port}, {"tls", config.tls()}}}};
+    post(target, "/api/intercom/call/" + id, body, id,
+         [this, id, target](const QJsonObject &r, const QString &error) {
+             if (id != callId) return;
+             QString status = r.value("status").toString();
+             if (status == "resumed") return resumed(id, target);
+             if (status == "gone") return endIf(id, tr("Call ended"), false);
+             if (status == "tls" || status == "key")
+                 return endIf(id, tr("The connection was lost"), false);
+             qCInfo(lcCall).noquote() << "resume through" << who(target) << "failed:" << error;
+             retryResumeLater(id);
+         });
+}
+
+std::optional<Peer> Engine::pathTo(const Peer &call) const {
+    bool local = !Discovery::localIp().isEmpty();
+    std::optional<Peer> relayed;
+    bool listed = false;
+    for (const Peer &p : peers) {
+        if (p.id != call.id) continue;
+        listed = true;
+        if (!p.ready) continue;
+        if (!p.viaRelay) {
+            if (local) return p;
+        } else if (relay && relay->port() > 0 && reachable(p)) {
+            relayed = p;
+        }
+    }
+    if (listed || call.viaRelay) return relayed;
+    // A caller that is no listed kiosk, such as the gateway calling for a bridge: its address
+    // from the call, directly on a local network, else through the relay, which reaches the
+    // gateway's own ports.
+    if (local) return call;
+    if (!relay || relay->port() <= 0) return std::nullopt;
+    Peer p = call;
+    p.viaRelay = true;
+    return p;
+}
+
+void Engine::resumed(const QString &id, const Peer &p) {
+    if (id != callId || !resumeLive()) return;
+    resuming.clear();
+    QString name = peer.name;
+    peer = p;
+    if (peer.name.isEmpty()) peer.name = name;
+    qCInfo(lcCall).noquote() << "call resumed with" << who(peer);
+    emit changed();
+    if (currentState != "in_call") return;
+    connectAudio(p, id);
+    if (videoAgreed) connectVideo(p, id);
 }
 
 void Engine::message(const QString &t) {
@@ -1106,6 +1277,8 @@ void Engine::finish(const QString &reason, bool notify) {
     link = nullptr;
     peer = Peer();
     isSending = isHandsFree = false;
+    isResumable = isReconnecting = false;
+    resuming.clear();
     connectedAt = 0;
     detailText = reason;
     timeout.stop();
@@ -1176,6 +1349,7 @@ void Engine::relayChanged() {
     syncRelayPeers();
     updateRelayMode();
     emit changed();
+    resumeThroughRelay();
 }
 
 void Engine::syncRelayPeers() {

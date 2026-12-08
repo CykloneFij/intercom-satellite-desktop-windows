@@ -217,6 +217,7 @@ private:
     QString ingressPath, session;
     QTimer waitTimer, validateTimer, retryTimer, pingTimer, pongTimer, settleTimer;
     QString settleWhy;
+    qint64 settleAt = 0, heldAt = 0, upAt = 0; // when the network changed, when the tunnel came up
     /** A change of network held back during a call, empty for none. */
     QString heldWhy;
     /** Pings without an answer yet, and whether Home Assistant ever answered one on this connection. */

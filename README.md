@@ -85,6 +85,8 @@ The status below the fields shows what the connection is doing:
 
 No port needs to be opened for this: the app connects out to Home Assistant, and the kiosks' calls come back through that connection. If it drops every minute, the reverse proxy in front of Home Assistant closes quiet connections: set `proxy_read_timeout 600s;` in NGINX. The token is stored in the settings file, which only you can read.
 
+A call carries on when the computer changes network or its connection drops for a moment: it shows *Reconnecting …* and comes back directly or through Home Assistant, within 30 seconds. This needs Kiosk Satellite 2026.12.5 or later on the kiosk.
+
 The app keeps the kiosks' calls and its own in one WebSocket tunnel to the gateway, through Home Assistant ingress, and reaches the kiosks through a local SOCKS proxy that takes only the app itself, by a secret made at each start; the gateway announces the app on the home network in its place. The design is in the gateway's [docs/Relay.md](https://github.com/meiser79/intercom-gateway/blob/main/docs/Relay.md).
 
 ## Command line

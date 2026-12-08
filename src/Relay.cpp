@@ -101,6 +101,7 @@ Relay::Relay(Settings s, QObject *parent) : QObject(parent), settings(std::move(
     connect(&settleTimer, &QTimer::timeout, this, [this] {
         if (busy && busy()) {
             heldWhy = settleWhy;
+            heldAt = settleAt;
             return;
         }
         reconnect(settleWhy);
@@ -166,6 +167,11 @@ void Relay::catchUp() {
     if (heldWhy.isEmpty()) return;
     QString why = heldWhy;
     heldWhy.clear();
+    // A tunnel opened since, e.g. for a call that moved into it, runs on the new network already.
+    if (currentState == State::Connected && upAt >= heldAt) {
+        qCInfo(lcRelay).noquote() << why + ", the tunnel came up since";
+        return;
+    }
     networkChange(why);
 }
 
@@ -186,6 +192,7 @@ void Relay::networkChange(const QString &why) {
         // the kiosks are asked directly all the same, and the rest follows after the call.
         qCInfo(lcRelay).noquote() << why + ", the tunnel stays until the call ends";
         heldWhy = why;
+        heldAt = QDateTime::currentMSecsSinceEpoch();
         emit networkChanged();
         return;
     }
@@ -193,7 +200,10 @@ void Relay::networkChange(const QString &why) {
     // the tunnel up only to take it down again, and the window would switch back and forth.
     qCInfo(lcRelay).noquote() << why + ", reconnecting unless the kiosks answer directly";
     settleWhy = why;
-    if (!settleTimer.isActive()) settleTimer.start(settleMs);
+    if (!settleTimer.isActive()) {
+        settleAt = QDateTime::currentMSecsSinceEpoch();
+        settleTimer.start(settleMs);
+    }
     emit networkChanged();
 }
 
@@ -490,6 +500,7 @@ void Relay::tunnelMessage(const QString &message) {
         validateTimer.start(VALIDATE_MS);
         pingTimer.start(PING_MS);
         lastPing = QDateTime::currentMSecsSinceEpoch();
+        upAt = lastPing;
         set(State::Connected, Problem::None, {});
         emit changed();
     } else if (type == "pong") {

@@ -22,6 +22,8 @@ struct Peer {
     bool ready = false;
     bool manual = false;
     bool video = false;
+    /** Whether the kiosk takes a call back after this app's network changed (resume). */
+    bool resume = false;
     /** Reached through the relay's tunnel, from away from home. */
     bool viaRelay = false;
     qint64 checked = 0;

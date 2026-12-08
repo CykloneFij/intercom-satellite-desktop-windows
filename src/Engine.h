@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
@@ -99,6 +100,15 @@ public:
     QString detail() const { return detailText; }
     /** When the call connected, 0 before. */
     qint64 since() const { return connectedAt; }
+    /** Whether the voice link of the call is gone and the app is bringing it back. */
+    bool reconnecting() const { return isReconnecting; }
+
+    /** How long a call waits for its voice link to come back, as the kiosk holds it. */
+    static constexpr int RESUME_MS = 30000;
+    /** How long after a failed resume the next one is tried. */
+    static constexpr int RESUME_RETRY_MS = 2000;
+    /** A voice link without a pong for this long is taken for dead, in a call that resumes. */
+    static constexpr qint64 LINK_DEAD_MS = 12000;
 
 signals:
     void changed();
@@ -153,7 +163,27 @@ private:
     bool allowAudio(const QString &id, const QString &token);
     void connectAudio(const Peer &p, const QString &id);
     void attach(const QString &id, QWebSocket *socket);
+    /** Wires the voice link's messages and its end to the call. */
+    void watchLink(const QString &id, QWebSocket *socket);
     void message(const QString &text);
+
+    // ---- resume: the call follows this app to another network
+    /** Whether the kiosk with this id said it takes resume, as its last check showed. */
+    bool takesResume(const QString &id) const;
+    /** The voice link dropped without an end, or the network changed: the call is brought back. */
+    void linkLost(const QString &id);
+    /** The network changed: a call reached directly moves to the path there is now. */
+    void moveCall();
+    void startResume(const QString &id);
+    void retryResumeLater(const QString &id);
+    void resumeThroughRelay();
+    bool resumeLive() const;
+    /** Sends resume over the path to the kiosk there is now; tries again until one works. */
+    void resume(const QString &id);
+    /** Where the kiosk is reached now: directly on a local network, else through the relay. */
+    std::optional<Peer> pathTo(const Peer &call) const;
+    /** The kiosk took the new path: signals go there, and a call opens its sockets anew. */
+    void resumed(const QString &id, const Peer &p);
 
     void connectAnnouncement(const Peer &target, const QString &id);
     void announcementFailed(const QString &id, const QString &peerId, const QString &status);
@@ -192,11 +222,18 @@ private:
     quint64 probes = 0;          // numbers each check, see Peer::probe
     QHash<QString, QString> loggedStates;  // each kiosk's state as last logged, by address
     QTimer refreshTimer, pingTimer, timeout;
+    QTimer resumeRetry; // the next try of resume, stopped when one goes out sooner
     QString timeoutCall, timeoutReason;
 
     QString currentState = "idle", callId, detailText, announcementTitle;
     Peer peer;
     bool isOutgoing = false, isBroadcast = false, isSending = false, isHandsFree = false;
+    /** Whether the kiosk takes the call back after a change of network, and whether it is under way. */
+    bool isResumable = false, isReconnecting = false;
+    /** The call whose resume is under way, so only one runs at a time. */
+    QString resuming;
+    /** When the voice link last answered a ping. */
+    qint64 lastPong = 0;
     qint64 startedAt = 0, connectedAt = 0;
     QPointer<QWebSocket> link;
 

@@ -185,7 +185,7 @@ SettingsDialog::SettingsDialog(Config &config, const Engine *engine, QWidget *pa
 
     QVBoxLayout *away = section(page, tr("Calls away from home"));
     relay = toggle(away, tr("Calls away from home"), config.relayOn(),
-                   tr("Through the “Kiosk Satellite Intercom Gateway” app in Home Assistant. "
+                   tr("Through the “Intercom Gateway for Kiosk Satellite” app in Home Assistant. "
                       "Create the token in Home Assistant under Profile → Security → Long-lived "
                       "access tokens."));
     relayUrl = new QLineEdit(config.relayUrl());

@@ -870,8 +870,8 @@ Vergleiche diesen Fingerabdruck mit dem Zertifikat des Kiosks. Nach Bestätigung
     </message>
     <message>
         <location filename="../src/SettingsDialog.cpp" line="188"/>
-        <source>Through the “Kiosk Satellite Intercom Gateway” app in Home Assistant. Create the token in Home Assistant under Profile → Security → Long-lived access tokens.</source>
-        <translation>Über die App „Kiosk Satellite Intercom Gateway“ in Home Assistant. Den Token in Home Assistant unter Profil → Sicherheit → Langlebige Zugangs-Token erstellen.</translation>
+        <source>Through the “Intercom Gateway for Kiosk Satellite” app in Home Assistant. Create the token in Home Assistant under Profile → Security → Long-lived access tokens.</source>
+        <translation>Über die App „Intercom Gateway for Kiosk Satellite“ in Home Assistant. Den Token in Home Assistant unter Profil → Sicherheit → Langlebige Zugangs-Token erstellen.</translation>
     </message>
     <message>
         <location filename="../src/SettingsDialog.cpp" line="193"/>

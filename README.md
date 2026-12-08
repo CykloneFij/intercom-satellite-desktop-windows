@@ -25,7 +25,7 @@ The kiosks in the screenshots are simulated, and the kitchen is a drawing.
 - Incoming calls ring and bring up the window. Closing or minimizing the window keeps the Desktop App running in the system tray. The tray menu answers and ends calls, starts an announcement and turns Do not disturb on or off. Starting the Desktop App again brings up its window instead of a second copy.
 - Push to talk (with the button or by holding Space) or an open microphone, set in **Settings**.
 - Video in both directions, from a camera through Qt Multimedia or from a test pattern. Video is H.264 through FFmpeg.
-- Calls away from home through your own Home Assistant, with the [Kiosk Satellite Intercom Gateway](https://github.com/meiser79/kiosk-satellite-intercom-gateway) app.
+- Calls away from home through your own Home Assistant, with the [Intercom Gateway for Kiosk Satellite](https://github.com/meiser79/intercom-gateway) app.
 - Encrypted calls (TLS), like Kiosk Satellite's "Encrypt communications", with each kiosk's certificate confirmed once by its fingerprint.
 - Do not disturb and the option to refuse announcements.
 - English and German.
@@ -63,7 +63,7 @@ The Desktop App makes its own certificate the first time TLS is turned on. Kiosk
 
 ## Calls away from home
 
-Away from home, on another network, the Desktop App reaches the kiosks through Home Assistant. This needs the [Kiosk Satellite Intercom Gateway](https://github.com/meiser79/kiosk-satellite-intercom-gateway) app in Home Assistant, set up with the same intercom key, and Home Assistant reachable from outside over `https://`, through Nabu Casa or your own reverse proxy.
+Away from home, on another network, the Desktop App reaches the kiosks through Home Assistant. This needs the [Intercom Gateway for Kiosk Satellite](https://github.com/meiser79/intercom-gateway) app in Home Assistant, set up with the same intercom key, and Home Assistant reachable from outside over `https://`, through Nabu Casa or your own reverse proxy.
 
 1. In Home Assistant, sign in as the user the Desktop App should use (it need not be an administrator) and create a token under **Profile → Security → Long-lived access tokens**.
 2. In **Settings → Calls away from home**, turn it on and enter the **Home Assistant address** you use from outside, for example `https://ha.example.org`, and the **token**.
@@ -85,7 +85,7 @@ The status below the fields shows what the connection is doing:
 
 No port needs to be opened for this: the app connects out to Home Assistant, and the kiosks' calls come back through that connection. If it drops every minute, the reverse proxy in front of Home Assistant closes quiet connections: set `proxy_read_timeout 600s;` in NGINX. The token is stored in the settings file, which only you can read.
 
-The app keeps the kiosks' calls and its own in one WebSocket tunnel to the gateway, through Home Assistant ingress, and reaches the kiosks through a local SOCKS proxy that takes only the app itself, by a secret made at each start; the gateway announces the app on the home network in its place. The design is in the gateway's [docs/Relay.md](https://github.com/meiser79/kiosk-satellite-intercom-gateway/blob/main/docs/Relay.md).
+The app keeps the kiosks' calls and its own in one WebSocket tunnel to the gateway, through Home Assistant ingress, and reaches the kiosks through a local SOCKS proxy that takes only the app itself, by a secret made at each start; the gateway announces the app on the home network in its place. The design is in the gateway's [docs/Relay.md](https://github.com/meiser79/intercom-gateway/blob/main/docs/Relay.md).
 
 ## Command line
 

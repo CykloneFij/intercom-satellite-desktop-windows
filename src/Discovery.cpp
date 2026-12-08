@@ -8,8 +8,8 @@
 
 namespace {
 const QString SERVICE = "_kiosk-satellite._tcp.local";
-/** The Kiosk Satellite Intercom Gateway app, which runs the relay for calls away from home. */
-const QString GATEWAY = "_ks-intercom-gw._tcp.local";
+/** The Intercom Gateway for Kiosk Satellite app, which runs the relay for calls away from home. */
+const QString GATEWAY = "_intercom-gw._tcp.local";
 const QHostAddress GROUP("224.0.0.251");
 constexpr quint16 MDNS_PORT = 5353;
 enum : quint16 { TYPE_A = 1, TYPE_PTR = 12, TYPE_TXT = 16, TYPE_SRV = 33 };

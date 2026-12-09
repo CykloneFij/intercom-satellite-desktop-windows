@@ -95,7 +95,9 @@ bool VideoEncoder::open(int width, int height) {
     ctx->profile = AV_PROFILE_H264_BASELINE;
     av_opt_set(ctx->priv_data, "preset", "ultrafast", 0);
     av_opt_set(ctx->priv_data, "tune", "zerolatency", 0);
-    av_opt_set(ctx->priv_data, "profile", "baseline", 0);
+    // The name is x264's. OpenH264 keeps its profile in the codec context, which is set just above,
+    // and reads this value as an expression it cannot make sense of.
+    if (qstrcmp(codec->name, "libx264") == 0) av_opt_set(ctx->priv_data, "profile", "baseline", 0);
     av_opt_set(ctx->priv_data, "forced-idr", "1", 0);
     if (avcodec_open2(ctx, codec, nullptr) < 0) {
         error = "The H.264 encoder did not start";

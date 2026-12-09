@@ -325,7 +325,9 @@ private slots:
         QVERIFY(!home.take(Relay::OPENED).isEmpty());
         relay.reconnect("the network changed");
         QTRY_COMPARE(home.tunnels, 2);
-        QCOMPARE(home.hello.value("resume").toString(), QString("geheim"));
+        // The hello comes a moment after the connection is taken: wait for it instead of reading what
+        // the first tunnel sent.
+        QTRY_COMPARE(home.hello.value("resume").toString(), QString("geheim"));
         QTRY_COMPARE(app->state(), QAbstractSocket::UnconnectedState);
     }
 

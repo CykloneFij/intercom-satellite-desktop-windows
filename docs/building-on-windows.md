@@ -1,7 +1,10 @@
 # Building for Windows
 
-The same sources build for Windows with the Microsoft compiler. Nothing in `src/` had to change:
-the app compiles and its tests pass as they are. What differs is how the libraries get there.
+The same sources build for Windows with the Microsoft compiler. Nothing in `src/` had to change to get it
+compiled, and its tests pass as they are. Using it here turned up three small fixes: `VideoCodec.cpp` asks
+x264 for x264's own options only, `Log.cpp` writes the log where an app with no console window can still be
+read, and `tests/relay_test.cpp` waits for the hello it means to read. What differs most is how the
+libraries get there.
 
 ## What you need
 
@@ -85,8 +88,9 @@ $sh = (New-Object -ComObject WScript.Shell).CreateShortcut(
 $sh.TargetPath = $exe; $sh.WorkingDirectory = (Split-Path $exe); $sh.IconLocation = "$exe,0"; $sh.Save()
 ```
 
-and the same for `Startup\Intercom Satellite.lnk`. There is no tray icon yet: the app shows a window,
-and closing it to the tray is still to do.
+and the same for `Startup\Intercom Satellite.lnk`. The tray entry comes from the app itself: **Settings →
+Start in the system tray**, and while it is on, minimizing or closing the window leaves the intercom
+running in the tray, which works on Windows as it does on Linux.
 
 ## Everything through vcpkg
 
@@ -101,8 +105,18 @@ openh264 keeps the whole work under one license.
 
 ## What is different on Windows
 
-- Settings are in `%APPDATA%\intercom-satellite\settings.conf`. `QStandardPaths` picks that folder
-  on its own, so the app needed no change, and Windows already limits it to your own account.
+- Settings are in `%LOCALAPPDATA%\intercom-satellite\settings.conf`. `QStandardPaths` picks that folder on
+  its own — on Windows its generic configuration location is `Local`, not `Roaming` — so the app needed no
+  change, and Windows already limits it to your own account. The single-instance lock sits next to the
+  same oddity: `QStandardPaths::RuntimeLocation` is the user's home folder on Windows, so the app's lock
+  lands in `C:\Users\David\intercom-satellite-<hash>.lock`, one hash per settings file. Nothing the app
+  does wrong, but a place to know about.
+- The executable is built as a Windows GUI program (`WIN32_EXECUTABLE` in the `if(WIN32)` block), so the
+  menu, the Startup folder and the tray bring no console window along. With no console Qt sends its log to
+  the debugger, where only something attached to it can read it, so `Log` keeps a copy in
+  `%LOCALAPPDATA%\intercom-satellite\intercom.log`: warnings always, what goes on with `--verbose`, which
+  a shortcut can pass by adding it to the target. Started from a terminal the lines appear there as they
+  do on Linux. The file is removed once it grows past a megabyte.
 - There is no menu entry, hicolor icon or man page to install, so `cmake --install` only places the
   executable.
 - Windows loads a DLL from beside the executable first. Worth knowing: programs such as
@@ -140,7 +154,7 @@ python tools\kiosk-sim\kiosk_sim.py --key test-key-1234 --port 2327 --name "Test
 build\deploy\intercom-satellite.exe --verbose --no-mdns --call 192.168.1.25:2327 --video
 ```
 
-The app takes its settings from `%APPDATA%\intercom-satellite\settings.conf` unless `--config` names
+The app takes its settings from `%LOCALAPPDATA%\intercom-satellite\settings.conf` unless `--config` names
 another file; the key and name go there, and a peer added by hand is one more line:
 
 ```ini
@@ -174,17 +188,21 @@ are the same as before.
 
 ## Status here
 
-Tested on Windows 11 with Qt 6.12.1 and MSVC 19.44: the app builds with no change to `src/`, both
-tests pass (12 runs of the relay test in a row, and three full `ctest` runs), the window appears, and
-Qt Multimedia reports its FFmpeg backend.
+Tested on Windows 11 with Qt 6.12.1 and MSVC 19.44: the app compiles and both tests pass with nothing
+changed in `src/` or `tests/` — the three fixes described in this page came from using the app, not from
+getting it built. It ran 12 relay tests in a row and four full `ctest` runs, the window appears, and Qt
+Multimedia reports its FFmpeg backend.
 
-Only one change is outside the build files, in `tests/relay_test.cpp`: `dropsTheStreamsWhenNotResumed`
+`tests/relay_test.cpp` is the one change made for a test that failed here: `dropsTheStreamsWhenNotResumed`
 waited for the second tunnel to appear and then read the hello it sends, but the hello arrives a moment
 after the connection is taken, so on Windows the read could still see the first tunnel's hello. It waits
 for the hello now.
 
-Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, and
-a Start Menu entry that also starts the app at logon. Still to do: a tray entry, and an installer. Four
+`src/VideoCodec.cpp` and `src/Log.cpp` are the two changes made for using the app: the encoder options
+that only x264 understands, and the log file that a Windows app without a console window needs.
+
+Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, and a
+Start Menu entry that also starts the app at logon. Still to do: an installer. Four
 small Linux assumptions remain, none of which break the build: `Discovery` reads `/proc/net/route` for
 the interface carrying the default route and falls back to the first usable one; its filter for virtual
 adapters knows the Linux names (`docker0`, `virbr0`) but not this machine's VirtualBox adapter at

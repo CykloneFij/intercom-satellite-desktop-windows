@@ -6,6 +6,9 @@
  * What the app writes to the console, by category. Warnings, when something fails, always show;
  * what goes on (info) shows with --verbose, or with QT_LOGGING_RULES, e.g.
  * QT_LOGGING_RULES="intercom.relay.info=true".
+ * On Windows a copy of every line also goes to intercom.log next to the settings file, because an app
+ * started from the menu, the tray or the Startup folder has no console and Qt sends its log to the
+ * debugger then.
  */
 
 /** Starting and stopping the intercom: its ports, mDNS, sound and camera. */

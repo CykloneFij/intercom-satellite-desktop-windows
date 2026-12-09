@@ -56,6 +56,9 @@ if(WIN32)
     enable_language(RC)
     target_sources(intercom-satellite PRIVATE packaging/windows/app.rc)
     target_include_directories(intercom-satellite PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows)
+    # Started from the menu or at logon, an app should not bring a console window along. Run from a
+    # terminal it still writes its --verbose log to that terminal, and 2> a file still captures it.
+    set_target_properties(intercom-satellite PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
 include(GNUInstallDirs)

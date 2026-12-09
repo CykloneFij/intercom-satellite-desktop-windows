@@ -1,0 +1,4 @@
+/* The icon Windows shows for this program: in Explorer, on the shortcut and in the tray.
+   packaging\windows\intercom-satellite.ico is drawn from resources\icons\intercom-satellite.svg,
+   the same picture the Linux menu entry installs. */
+1 ICON "intercom-satellite.ico"

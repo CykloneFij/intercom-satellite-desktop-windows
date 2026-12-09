@@ -50,6 +50,14 @@ target_link_libraries(intercom-satellite PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::WebSockets Qt6::Multimedia
     PkgConfig::FFMPEG PkgConfig::CRYPTO)
 
+if(WIN32)
+    # Windows takes the icon for the program from a resource inside the executable. The .ico is the
+    # same picture the menu entry uses, drawn at the sizes Windows wants.
+    enable_language(RC)
+    target_sources(intercom-satellite PRIVATE packaging/windows/app.rc)
+    target_include_directories(intercom-satellite PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows)
+endif()
+
 include(GNUInstallDirs)
 install(TARGETS intercom-satellite RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # The menu entry, the icon in the hicolor theme and the compressed man page are Linux conventions;

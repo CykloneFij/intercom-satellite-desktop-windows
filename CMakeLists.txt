@@ -78,3 +78,12 @@ add_test(NAME wire COMMAND wire-test)
 qt_add_executable(relay-test tests/relay_test.cpp src/Relay.cpp src/Relay.h src/Log.cpp src/Log.h)
 target_link_libraries(relay-test PRIVATE Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Test)
 add_test(NAME relay COMMAND relay-test)
+
+if(WIN32)
+    # Windows has no rpath, so the tests need the Qt binaries of this build in their path. Naming it
+    # also keeps out other Qt versions: programs like HeadsetControl and KDE Connect ship their own
+    # Qt6*.dll in directories that are on PATH. A packaged app is not affected by those, because
+    # Windows loads the copy beside the executable first.
+    set_tests_properties(wire relay PROPERTIES
+        ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}")
+endif()

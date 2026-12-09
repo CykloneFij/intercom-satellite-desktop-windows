@@ -43,7 +43,7 @@ cmake --build build
 ctest --test-dir build
 ```
 
-Run the Desktop App with `build/intercom-satellite`. To install it with its menu entry, run `sudo cmake --install build`. To build a .deb package, run `dpkg-buildpackage -us -uc -b` in the source folder; the package lands next to it.
+Run the Desktop App with `build/intercom-satellite`. To install it with its menu entry, run `sudo cmake --install build`. To build a .deb package, run `dpkg-buildpackage -us -uc -b` in the source folder; the package lands next to it. For Windows, with the Microsoft compiler, see [docs/building-on-windows.md](docs/building-on-windows.md).
 
 ## Setup
 

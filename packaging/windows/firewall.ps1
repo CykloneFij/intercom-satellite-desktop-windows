@@ -6,9 +6,10 @@
 #   powershell packaging\windows\deploy.ps1 -Out "D:\Apps\Intercom Satellite"
 #   Start-Process powershell -Verb RunAs -ArgumentList '-File packaging\windows\firewall.ps1'
 #
-# The rules name the executable by its full path, so run this again if the deployed folder moves. The
-# ports are the ones the app listens on: 2324, the TLS port 2325 when TLS is on, and 5353 for mDNS. If
-# the settings file picks another port, the rules have to name that one too.
+# The rules name the executable by its full path, so run this again if the deployed folder moves. Rules
+# naming another copy on this computer - an installed one, say - are left alone. The ports are the ones the
+# app listens on: 2324, the TLS port 2325 when TLS is on, and 5353 for mDNS. If the settings file picks
+# another port, the rules have to name that one too.
 param(
     [string]$Exe = "D:\Apps\Intercom Satellite\intercom-satellite.exe",
     [string]$Log = ""
@@ -38,7 +39,12 @@ foreach ($rule in @(
         @{ Name = "Intercom Satellite call over TLS"; Port = "2325"; Protocol = "TCP" },
         @{ Name = "Intercom Satellite mDNS"; Port = "5353"; Protocol = "UDP" }
     )) {
-    Get-NetFirewallRule -DisplayName $rule.Name -EA SilentlyContinue | Remove-NetFirewallRule
+    # This executable, and any rule pointing at a program that is not there any more. Rules naming another
+    # installation are left alone: an installed copy and a deployed one can both be on this computer.
+    Get-NetFirewallRule -DisplayName $rule.Name -EA SilentlyContinue | ForEach-Object {
+        $program = ($_ | Get-NetFirewallApplicationFilter).Program
+        if ($program -eq $Exe -or !(Test-Path $program)) { Remove-NetFirewallRule -Name $_.Name }
+    }
     New-NetFirewallRule -DisplayName $rule.Name -Direction Inbound -Action Allow -Program $Exe `
         -Protocol $rule.Protocol -LocalPort $rule.Port -Profile Private -Enabled True | Out-Null
     Report "allowed $($rule.Protocol) port $($rule.Port) for $Exe"

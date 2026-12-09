@@ -79,7 +79,8 @@ Start-Process powershell -Verb RunAs -ArgumentList '-File packaging\windows\fire
 by path: TCP 2324, TCP 2325 for TLS and UDP 5353 for mDNS, on the Private network. Run it again if the
 folder moves or the settings file picks a different port.
 
-A Start Menu entry, and a copy of it in the Startup folder so the app starts at logon, is made by hand:
+A Start Menu entry, and a copy of it in the Startup folder so the app starts at logon, can be made by hand;
+installing the app, further down, offers both as checkboxes:
 
 ```powershell
 $exe = "D:\Apps\Intercom Satellite\intercom-satellite.exe"
@@ -91,6 +92,36 @@ $sh.TargetPath = $exe; $sh.WorkingDirectory = (Split-Path $exe); $sh.IconLocatio
 and the same for `Startup\Intercom Satellite.lnk`. The tray entry comes from the app itself: **Settings →
 Start in the system tray**, and while it is on, minimizing or closing the window leaves the intercom
 running in the tray, which works on Windows as it does on Linux.
+
+## An installer, and a zip you can carry
+
+`packaging\windows\package.ps1` builds both packages from a built app. It needs Inno Setup, which winget
+installs (`winget install --id JRSoftware.InnoSetup`), and it runs `deploy.ps1` first so that both carry
+the same files.
+
+```powershell
+cmake --build --preset windows-ninja
+powershell packaging\windows\package.ps1
+```
+
+- **The installer**, `packaging\windows\installer.iss`, comes out as
+  `build\installer\intercom-satellite-1.2.0-windows-x64-installer.exe` (19 MB). It installs for all users
+  in `C:\Program Files\Intercom Satellite` and asks Windows for the right to do so; started with
+  `/CURRENTUSER` it installs for the current user only, in `%LOCALAPPDATA%\Programs`, without asking. The
+  tasks offer a desktop icon, starting at logon, and the firewall rules — the last one on by default, since
+  Windows answers the first listen with a rule that blocks. It runs `netsh advfirewall` for TCP 2324,
+  TCP 2325 and UDP 5353, with the rule names `firewall.ps1` uses. Uninstalling takes the folder, the menu
+  entry and only the rules naming that folder, so a deployed copy elsewhere keeps its own. The settings and
+  the log in `%LOCALAPPDATA%\intercom-satellite` stay where they are.
+- **The portable zip**, `build\installer\intercom-satellite-1.2.0-windows-x64-portable.zip` (24 MB), is the
+  deployed folder with a `README.txt` and `firewall.ps1` beside it, for a computer where nothing should be
+  installed. Extract it anywhere and start the executable; the note inside tells you to run `firewall.ps1`
+  once as an administrator, with the path you extracted to.
+
+Both were tried here. The installer placed 31 files in `C:\Program Files\Intercom Satellite`, made the Start
+Menu entry, added three rules alongside the ones naming `D:\Apps\Intercom Satellite`, and the app started
+from there with its own Qt. The uninstaller then removed the folder, the menu entry, its registry entry and
+its three rules, and left the other installation, its rules and the running app alone.
 
 ## Everything through vcpkg
 
@@ -210,9 +241,9 @@ for the hello now.
 encoder options only x264 understands, the log file a Windows app without a console window needs, and the
 address the window shows for this computer.
 
-Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, and a
-Start Menu entry that also starts the app at logon. Still to do: an installer. Three small Linux
-assumptions remain, none of which break the build: `QLocalServer::setSocketOptions` and
+Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, a Start
+Menu entry that also starts the app at logon, and an installer with a portable zip beside it. Three small
+Linux assumptions remain, none of which break the build: `QLocalServer::setSocketOptions` and
 `QFile::setPermissions` do nothing extra on Windows; the filter for virtual adapters knows the Linux names
 (`docker0`, `virbr0`) but not this machine's VirtualBox adapter, which joins mDNS at 192.168.56.1 and
 announces the desktop app there too; and the fallback name for this computer, used only when the hostname

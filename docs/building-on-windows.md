@@ -131,6 +131,14 @@ openh264 keeps the whole work under one license.
   by full path on the ports above. A rule names a path, so moving the deployed folder means new rules.
   Traffic between two programs on the same machine is not filtered this way, which is why the simulator
   could reach the app while the phones could not.
+- `Discovery` names this computer by the interface carrying its default route, reading it from
+  `/proc/net/route`, which Windows has nothing equivalent of. It now asks a UDP socket instead: connected
+  to TEST-NET-1 (`192.0.2.1`, RFC 5737, reserved for documentation) it sends nothing at all, and the
+  address it ends up with is the one the system picked. Before that the app fell back to the first usable
+  interface, which here is the VirtualBox host-only adapter, so the window read `TNT-DAT · 192.168.56.1`
+  instead of `192.168.1.25`. Related: Qt reports Windows interfaces as `wireless_32768`, `ethernet_32774`
+  and the like, so `virtualBridge()`'s Linux names (`docker0`, `virbr0`) match none of them, and the app
+  joins mDNS on everything usable — here Wi-Fi, the VirtualBox adapter and Tailscale.
 - Qt picks its TLS backend from what it can find: with the OpenSSL DLLs beside the executable it uses
   them (OpenSSL 3.5.10 here), and without them it falls back to Windows' Secure Channel. OpenSSL has to
   be there either way, because the app makes its own certificate with `EVP_RSA_gen` and `X509_sign`, and
@@ -189,22 +197,23 @@ are the same as before.
 ## Status here
 
 Tested on Windows 11 with Qt 6.12.1 and MSVC 19.44: the app compiles and both tests pass with nothing
-changed in `src/` or `tests/` — the three fixes described in this page came from using the app, not from
-getting it built. It ran 12 relay tests in a row and four full `ctest` runs, the window appears, and Qt
-Multimedia reports its FFmpeg backend.
+changed in `src/` or `tests/` to get it built — every change described in this page came from using the
+app. It ran 12 relay tests in a row and five full `ctest` runs, the window appears, and Qt Multimedia
+reports its FFmpeg backend.
 
 `tests/relay_test.cpp` is the one change made for a test that failed here: `dropsTheStreamsWhenNotResumed`
 waited for the second tunnel to appear and then read the hello it sends, but the hello arrives a moment
 after the connection is taken, so on Windows the read could still see the first tunnel's hello. It waits
 for the hello now.
 
-`src/VideoCodec.cpp` and `src/Log.cpp` are the two changes made for using the app: the encoder options
-that only x264 understands, and the log file that a Windows app without a console window needs.
+`src/VideoCodec.cpp`, `src/Log.cpp` and `src/Discovery.cpp` are the changes made for using the app: the
+encoder options only x264 understands, the log file a Windows app without a console window needs, and the
+address the window shows for this computer.
 
 Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, and a
-Start Menu entry that also starts the app at logon. Still to do: an installer. Four
-small Linux assumptions remain, none of which break the build: `Discovery` reads `/proc/net/route` for
-the interface carrying the default route and falls back to the first usable one; its filter for virtual
-adapters knows the Linux names (`docker0`, `virbr0`) but not this machine's VirtualBox adapter at
-192.168.56.1; `QLocalServer::setSocketOptions` and `QFile::setPermissions` do nothing extra on Windows;
-and the fallback name for this computer, used only when the hostname is empty, is the word "Linux".
+Start Menu entry that also starts the app at logon. Still to do: an installer. Three small Linux
+assumptions remain, none of which break the build: `QLocalServer::setSocketOptions` and
+`QFile::setPermissions` do nothing extra on Windows; the filter for virtual adapters knows the Linux names
+(`docker0`, `virbr0`) but not this machine's VirtualBox adapter, which joins mDNS at 192.168.56.1 and
+announces the desktop app there too; and the fallback name for this computer, used only when the hostname
+is empty, is the word "Linux".

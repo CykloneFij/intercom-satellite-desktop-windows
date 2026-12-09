@@ -116,6 +116,8 @@ bool Discovery::start() {
 }
 
 namespace {
+/** A virtual network of Docker or libvirt: nothing is looked for there. Windows names its interfaces
+ *  `ethernet_32774` and the like, so none of these names match there. */
 bool virtualBridge(const QString &n) {
     return n.startsWith("docker") || n.startsWith("br-") || n.startsWith("virbr") ||
            n.startsWith("veth") || n.startsWith("lxc") || n.startsWith("vnet");
@@ -146,6 +148,20 @@ QString defaultInterface() {
         }
     }
     return best;
+}
+
+/*
+ * Where the kernel's table is not a file to read, as on Windows: a UDP socket connected to a remote
+ * address, which sends nothing at all, ends up with the address the system picked for that route. The
+ * address asked for is TEST-NET-1 (RFC 5737), reserved for documentation, so no real host is named and
+ * no packet could reach one.
+ */
+QHostAddress defaultAddress() {
+    QUdpSocket probe;
+    probe.connectToHost(QHostAddress(QStringLiteral("192.0.2.1")), 53);
+    QHostAddress ip = probe.localAddress();
+    if (ip.protocol() != QAbstractSocket::IPv4Protocol || ip.toIPv4Address() == 0) return {};
+    return ip;
 }
 }  // namespace
 
@@ -178,7 +194,8 @@ bool Discovery::join() {
 
 QString Discovery::localIp() {
     QNetworkInterface route = QNetworkInterface::interfaceFromName(defaultInterface());
-    QHostAddress ip = route.isValid() ? ipv4(route) : QHostAddress();
+    // No table to read: ask the socket which address the system itself would take.
+    QHostAddress ip = route.isValid() ? ipv4(route) : defaultAddress();
     if (!ip.isNull()) return ip.toString();
     // No default route: a local network without internet; any real interface will do.
     QString fallback;

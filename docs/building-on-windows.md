@@ -62,6 +62,32 @@ and every DLL came from the folder.
 The icon inside the executable (`packaging/windows/app.rc`) is drawn from
 `resources/icons/intercom-satellite.svg`, the picture the Linux menu entry uses, at 16 to 256 pixels.
 
+## Put it where you use it
+
+The same script fills a normal program folder, which is the better place for the copy you start every
+day because firewall rules name the executable by its full path:
+
+```powershell
+powershell packaging\windows\deploy.ps1 -Out "D:\Apps\Intercom Satellite"
+Start-Process powershell -Verb RunAs -ArgumentList '-File packaging\windows\firewall.ps1'
+```
+
+`firewall.ps1` removes the blocking rules Windows made on its own and adds three allowing the program
+by path: TCP 2324, TCP 2325 for TLS and UDP 5353 for mDNS, on the Private network. Run it again if the
+folder moves or the settings file picks a different port.
+
+A Start Menu entry, and a copy of it in the Startup folder so the app starts at logon, is made by hand:
+
+```powershell
+$exe = "D:\Apps\Intercom Satellite\intercom-satellite.exe"
+$sh = (New-Object -ComObject WScript.Shell).CreateShortcut(
+      "$([Environment]::GetFolderPath('StartMenu'))\Programs\Intercom Satellite.lnk")
+$sh.TargetPath = $exe; $sh.WorkingDirectory = (Split-Path $exe); $sh.IconLocation = "$exe,0"; $sh.Save()
+```
+
+and the same for `Startup\Intercom Satellite.lnk`. There is no tray icon yet: the app shows a window,
+and closing it to the tray is still to do.
+
 ## Everything through vcpkg
 
 `vcpkg.json` asks vcpkg for FFmpeg, OpenSSL and pkgconf by default. With the manifest feature
@@ -84,10 +110,13 @@ openh264 keeps the whole work under one license.
   program started from a plain prompt can end up with the wrong Qt. The tests name the Qt they were
   configured against, and a deployed app carries its own copies.
 - A firewall has to let in TCP 2324, TCP 2325 with TLS, and UDP 5353 for mDNS, as on Linux. Windows
-  answered the first `intercom-satellite.exe` listen with two rules for that executable — one TCP and one
-  UDP — and both are **Block**, so the phones cannot reach this computer until they are turned around in
-  an elevated PowerShell: `Set-NetFirewallRule -DisplayName intercom-satellite -Action Allow`. A rule
-  names the executable by path, so moving the deployed folder means new rules.
+  answered the first `intercom-satellite.exe` listen with two rules for that executable, one TCP and one
+  UDP, on the Private profile — these block inbound traffic until they are answered, so phones cannot
+  reach the computer until something allows them. `packaging/windows/firewall.ps1` does it in one go for a
+  chosen path: it drops any blocking rule named `intercom-satellite` and adds three allowing the program
+  by full path on the ports above. A rule names a path, so moving the deployed folder means new rules.
+  Traffic between two programs on the same machine is not filtered this way, which is why the simulator
+  could reach the app while the phones could not.
 - Qt picks its TLS backend from what it can find: with the OpenSSL DLLs beside the executable it uses
   them (OpenSSL 3.5.10 here), and without them it falls back to Windows' Secure Channel. OpenSSL has to
   be there either way, because the app makes its own certificate with `EVP_RSA_gen` and `X509_sign`, and
@@ -154,9 +183,10 @@ waited for the second tunnel to appear and then read the hello it sends, but the
 after the connection is taken, so on Windows the read could still see the first tunnel's hello. It waits
 for the hello now.
 
-Still to do: firewall rules for the ports above so the phones on the network can reach this computer,
-a tray entry or a Start Menu entry that starts it at logon, and an installer. Three places in `src/`
-still assume Linux without breaking the build: `Discovery` reads `/proc/net/route` for the interface
-that carries the default route and falls back to the first usable one, its filter for virtual
-adapters knows the Linux names (`docker0`, `virbr0`) but not this machine's VirtualBox adapter, and
-`QLocalServer::setSocketOptions` and `QFile::setPermissions` do nothing extra on Windows.
+Done here: a deployed folder that runs on its own, the icon, firewall rules that let the phones in, and
+a Start Menu entry that also starts the app at logon. Still to do: a tray entry, and an installer. Four
+small Linux assumptions remain, none of which break the build: `Discovery` reads `/proc/net/route` for
+the interface carrying the default route and falls back to the first usable one; its filter for virtual
+adapters knows the Linux names (`docker0`, `virbr0`) but not this machine's VirtualBox adapter at
+192.168.56.1; `QLocalServer::setSocketOptions` and `QFile::setPermissions` do nothing extra on Windows;
+and the fallback name for this computer, used only when the hostname is empty, is the word "Linux".

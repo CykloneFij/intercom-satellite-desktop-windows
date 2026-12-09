@@ -52,20 +52,24 @@ target_link_libraries(intercom-satellite PRIVATE
 
 include(GNUInstallDirs)
 install(TARGETS intercom-satellite RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES packaging/intercom-satellite.desktop
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-install(FILES resources/icons/intercom-satellite.svg
-        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-# Compressed here, as Debian wants it, also for a plain cmake --install; dh_compress leaves a .gz as
-# it is.
-add_custom_command(
-    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
-    COMMAND gzip -9n -c ${CMAKE_CURRENT_SOURCE_DIR}/packaging/intercom-satellite.1
-            > ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
-    DEPENDS packaging/intercom-satellite.1)
-add_custom_target(manpage ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
-        DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+# The menu entry, the icon in the hicolor theme and the compressed man page are Linux conventions;
+# on Windows the installer carries the icon and there is no man path.
+if(NOT WIN32)
+    install(FILES packaging/intercom-satellite.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES resources/icons/intercom-satellite.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    # Compressed here, as Debian wants it, also for a plain cmake --install; dh_compress leaves a .gz as
+    # it is.
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
+        COMMAND gzip -9n -c ${CMAKE_CURRENT_SOURCE_DIR}/packaging/intercom-satellite.1
+                > ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
+        DEPENDS packaging/intercom-satellite.1)
+    add_custom_target(manpage ALL DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/intercom-satellite.1.gz
+            DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+endif()
 
 enable_testing()
 qt_add_executable(wire-test tests/wire_test.cpp src/Wire.cpp src/Wire.h)

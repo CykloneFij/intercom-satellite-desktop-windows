@@ -1,0 +1,25 @@
+{
+  "name": "intercom-satellite-desktop",
+  "version": "1.2.0",
+  "dependencies": [
+    "pkgconf",
+    "openssl",
+    {
+      "name": "ffmpeg",
+      "features": ["openh264"]
+    },
+    {
+      "name": "qtbase",
+      "features": ["gui", "widgets", "network", "concurrent", "testlib"]
+    },
+    "qtwebsockets",
+    {
+      "name": "qttools",
+      "features": ["linguist"]
+    },
+    {
+      "name": "qtmultimedia",
+      "features": ["ffmpeg", "widgets"]
+    }
+  ]
+}

@@ -1,4 +1,6 @@
 build/
+vcpkg_installed/
+.cmake/
 __pycache__/
 *.pyc
 *.user

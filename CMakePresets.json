@@ -4,27 +4,40 @@
   "configurePresets": [
     {
       "name": "windows-ninja",
-      "displayName": "Windows x64 (MSVC, Ninja, vcpkg)",
+      "displayName": "Windows x64 (MSVC, Ninja, Qt from QT_DIR)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "D:/GIT/tools/vcpkg/scripts/buildsystems/vcpkg.cmake"
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_PREFIX_PATH": "$env{QT_DIR}"
+      }
+    },
+    {
+      "name": "windows-ninja-vcpkg-qt",
+      "displayName": "Windows x64 (MSVC, Ninja, Qt from vcpkg)",
+      "description": "Everything from vcpkg, as a CI build would do it. qtmultimedia pulls in qtdeclarative, which is a long build.",
+      "inherits": "windows-ninja",
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "",
+        "VCPKG_MANIFEST_FEATURES": "qt-from-vcpkg"
       }
     },
     {
       "name": "windows-vs",
-      "displayName": "Windows x64 (MSVC, Visual Studio generator, vcpkg)",
+      "displayName": "Windows x64 (MSVC, Visual Studio generator, Qt from QT_DIR)",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
-        "CMAKE_TOOLCHAIN_FILE": "D:/GIT/tools/vcpkg/scripts/buildsystems/vcpkg.cmake"
+        "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+        "CMAKE_PREFIX_PATH": "$env{QT_DIR}"
       }
     }
   ],
   "buildPresets": [
     { "name": "windows-ninja", "configurePreset": "windows-ninja" },
+    { "name": "windows-ninja-vcpkg-qt", "configurePreset": "windows-ninja-vcpkg-qt" },
     {
       "name": "windows-vs",
       "configurePreset": "windows-vs",

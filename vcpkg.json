@@ -7,19 +7,26 @@
     {
       "name": "ffmpeg",
       "features": ["openh264"]
-    },
-    {
-      "name": "qtbase",
-      "features": ["gui", "widgets", "network", "concurrent", "testlib"]
-    },
-    "qtwebsockets",
-    {
-      "name": "qttools",
-      "features": ["linguist"]
-    },
-    {
-      "name": "qtmultimedia",
-      "features": ["ffmpeg", "widgets"]
     }
-  ]
+  ],
+  "features": {
+    "qt-from-vcpkg": {
+      "description": "Qt through vcpkg instead of the binaries from qt.io. Building qtmultimedia pulls in qtdeclarative, which is a long build; CI uses this, development machines normally point CMAKE_PREFIX_PATH at a Qt installation.",
+      "dependencies": [
+        {
+          "name": "qtbase",
+          "features": ["gui", "widgets", "network", "concurrent", "testlib"]
+        },
+        "qtwebsockets",
+        {
+          "name": "qttools",
+          "features": ["linguist"]
+        },
+        {
+          "name": "qtmultimedia",
+          "features": ["ffmpeg", "widgets"]
+        }
+      ]
+    }
+  }
 }

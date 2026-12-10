@@ -140,17 +140,24 @@ artifacts of the run. Started from a tag, it also publishes them as a release fo
 release that already exists rather than starting a second one, so a tag that both the Linux workflow and
 this one build ends up with one release carrying the `.deb` and the Windows packages.
 
+The runner's own vcpkg is the one that gets used. `vcvars.ps1` keeps a `VCPKG_ROOT` you set, because the
+copy of vcpkg that Visual Studio ships has no git history of its own and answers a `vcpkg.json` without a
+`builtin-baseline` with an error.
+
 It runs on three things: a push to `main`, a tag `v*`, and *Run workflow* on the Actions page. Actions in a
 fork are switched off until someone switches them on once (**Settings → Actions → General → Allow all
 actions**), which is done here.
 
-What that means for upstream: this workflow watches **this** repository. A push at
-[meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) starts the
-Linux build there, and nothing here. To get a Windows build of upstream's work, merge `upstream/main` into
-`main` here and push: the workflow runs and the run's page carries the two packages as artifacts, ready to
-try without making a release. When that merge is worth a release, tag it with the version in
-`CMakeLists.txt` — `git tag v1.2.0 && git push origin v1.2.0` — and the release job checks the tag against
-`project(intercom-satellite VERSION …)` before it publishes, the same check the Linux workflow runs.
+What that means for upstream: this workflow watches **this** repository. Nothing at
+[meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) starts a
+build here — upstream's own *Build* workflow answers only its own tags and *Run workflow*, and a fork's
+Actions never answer another repository's events. To get a Windows build of upstream's work, merge
+`upstream/main` into `main` here and push: the workflow runs and the run's page carries the two packages
+as artifacts, ready to try without making a release. When that merge is worth a release, tag it with the
+version in `CMakeLists.txt` — `git tag v1.2.0 && git push origin v1.2.0` — and the release job checks the
+tag against `project(intercom-satellite VERSION …)` before it publishes, the same check the Linux
+workflow runs. The inherited *Build* workflow answers the same tag, so one tag here can produce the
+`.deb` and the Windows packages in one release.
 
 `packaging\windows\fetch-qt.ps1` is what the workflow uses for Qt, and it works on a desktop too:
 

@@ -26,12 +26,22 @@ if (!$installation) {
 $vcvars = Join-Path $installation "VC\Auxiliary\Build\vcvars64.bat"
 if (!(Test-Path $vcvars)) { throw "No $vcvars" }
 
+# vcvars64.bat sets VCPKG_ROOT to the copy of vcpkg inside Visual Studio when that one is installed.
+# A vcpkg you set up yourself is the one you mean, so it is kept.
+$myVcpkg = $env:VCPKG_ROOT
+
 foreach ($line in & cmd /c "`"$vcvars`" && set") {
     $name, $value = $line -split "=", 2
     if ($name -and $null -ne $value) { Set-Item -Path "Env:$name" -Value $value }
 }
 
 Write-Host "Using the C++ tools of $installation"
-if (!$env:VCPKG_ROOT) {
+if ($myVcpkg) {
+    Set-Item -Path "Env:VCPKG_ROOT" -Value $myVcpkg
+    Write-Host "vcpkg: $myVcpkg"
+} elseif ($env:VCPKG_ROOT) {
+    Write-Host "vcpkg: $env:VCPKG_ROOT, the one Visual Studio came with. vcpkg.json has no builtin-baseline,"
+    Write-Host "which that copy cannot read: set VCPKG_ROOT to a git checkout of vcpkg instead."
+} else {
     Write-Host "VCPKG_ROOT is not set. Set it to your vcpkg folder, for example: `$env:VCPKG_ROOT = 'D:\GIT\tools\vcpkg'"
 }

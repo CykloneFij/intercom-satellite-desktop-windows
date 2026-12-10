@@ -4,6 +4,17 @@ The Intercom Satellite Desktop App turns a Linux computer into an intercom for [
 
 The Desktop App is an independent companion and not affiliated with Kiosk Satellite.
 
+This repository is the **Windows port** of [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop): the same app, built with the Microsoft compiler and vcpkg, and released as an installer and a portable zip. The changes in `src/` are guarded with `Q_OS_WIN` and `if(WIN32)`, so the Linux code and the upstream layout stay as they are and merges from upstream stay clean. What is built, how, and what Windows does differently is written up in [docs/building-on-windows.md](docs/building-on-windows.md).
+
+## Download for Windows
+
+[Releases](https://github.com/CykloneFij/intercom-satellite-desktop-windows/releases) carries the two Windows packages for 64-bit Windows 10 and 11:
+
+- **The installer** — `intercom-satellite-1.2.0-windows-x64-installer.exe`. It puts the app in `C:\Program Files\Intercom Satellite` and asks Windows for the right to do so, or installs for your user alone with `/CURRENTUSER`. It offers a desktop icon, starting at logon, and the firewall rules; uninstalling takes its own rules with it and leaves your settings where they are.
+- **The portable zip** — `intercom-satellite-1.2.0-windows-x64-portable.zip`. Extract it anywhere and start `intercom-satellite.exe`: it carries its own Qt, FFmpeg and OpenSSL, so nothing is installed. The `firewall.ps1` beside it opens the ports once, from a PowerShell started as an administrator.
+
+Both are built from these sources on Windows with MSVC and vcpkg, by [Build for Windows](.github/workflows/build-windows.yml). For Linux, the packages are at [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) and its PPA.
+
 ## Screenshots
 
 | Kiosks | Incoming video call |

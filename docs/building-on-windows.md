@@ -36,6 +36,14 @@ cmake --build --preset windows-ninja
 ctest --preset windows-ninja
 ```
 
+An ordinary PowerShell works too, with the compiler brought into it first — `vswhere` finds the
+installation and the script copies what `vcvars64.bat` would have set:
+
+```powershell
+. packaging\windows\vcvars.ps1
+cmake --preset windows-ninja
+```
+
 The app is `build\intercom-satellite.exe`. Qt's DLLs are not beside it, so either add `%QT_DIR%\bin`
 to the path of the window you start it from, or copy them there with Qt's own tool:
 
@@ -123,13 +131,48 @@ Menu entry, added three rules alongside the ones naming `D:\Apps\Intercom Satell
 from there with its own Qt. The uninstaller then removed the folder, the menu entry, its registry entry and
 its three rules, and left the other installation, its rules and the running app alone.
 
+## The build that runs by itself
+
+`.github\workflows\build-windows.yml` does the same steps on GitHub's own Windows machine: it puts the
+Microsoft compiler in the path with `vcvars.ps1`, fetches Qt 6.12.1 with `fetch-qt.ps1`, builds with
+`windows-ninja`, runs `ctest`, packages with `package.ps1`, and keeps the installer and the zip as
+artifacts of the run. Started from a tag, it also publishes them as a release for that tag. It joins a
+release that already exists rather than starting a second one, so a tag that both the Linux workflow and
+this one build ends up with one release carrying the `.deb` and the Windows packages.
+
+It runs on three things: a push to `main`, a tag `v*`, and *Run workflow* on the Actions page. Actions in a
+fork are switched off until someone switches them on once (**Settings → Actions → General → Allow all
+actions**), which is done here.
+
+What that means for upstream: this workflow watches **this** repository. A push at
+[meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) starts the
+Linux build there, and nothing here. To get a Windows build of upstream's work, merge `upstream/main` into
+`main` here and push: the workflow runs and the run's page carries the two packages as artifacts, ready to
+try without making a release. When that merge is worth a release, tag it with the version in
+`CMakeLists.txt` — `git tag v1.2.0 && git push origin v1.2.0` — and the release job checks the tag against
+`project(intercom-satellite VERSION …)` before it publishes, the same check the Linux workflow runs.
+
+`packaging\windows\fetch-qt.ps1` is what the workflow uses for Qt, and it works on a desktop too:
+
+```powershell
+powershell packaging\windows\fetch-qt.ps1 -Prefix D:\Qt
+$env:QT_DIR = "D:\Qt\6.12.1\win64_msvc2022_64"
+```
+
+It downloads the archives from download.qt.io — the same ones the online installer downloads — for
+qtbase, qtsvg, qttools, qttranslations, qtmultimedia and qtwebsockets, checks each against its published
+checksum, and unpacks them into one folder: 277 MB of archives, 916 MB unpacked. Documentation, QML and
+debug symbols are left out, because nothing in this app uses them. The online installer stays the better
+way to get Qt on a machine you work on: it keeps several versions side by side and updates them.
+
 ## Everything through vcpkg
 
 `vcpkg.json` asks vcpkg for FFmpeg, OpenSSL and pkgconf by default. With the manifest feature
 `qt-from-vcpkg` it also builds Qt, and the preset `windows-ninja-vcpkg-qt` uses that in place of
-`QT_DIR`. That is the route a CI build would take, and it takes patience: vcpkg's `qtmultimedia`
-pulls in `qtdeclarative`, which needed hours and 53 GB of scratch space here, and it builds a debug
-and a release tree each time unless a triplet with `VCPKG_BUILD_TYPE release` is added.
+`QT_DIR`. It needs no Qt folder of its own, which is what a CI build would want, yet the Windows workflow
+fetches the prebuilt Qt instead: vcpkg's `qtmultimedia` pulls in `qtdeclarative`, which needed hours and
+53 GB of scratch space here, and it builds a debug and a release tree each time unless a triplet with
+`VCPKG_BUILD_TYPE release` is added.
 
 FFmpeg is asked for with `openh264` rather than `x264`: this app is Apache 2.0 and x264 is GPL, so
 openh264 keeps the whole work under one license.

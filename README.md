@@ -8,7 +8,7 @@ This repository is the **Windows port** of [meiser79/intercom-satellite-desktop]
 
 ## Download for Windows
 
-[Releases](https://github.com/CykloneFij/intercom-satellite-desktop-windows/releases) carries the two Windows packages for 64-bit Windows 10 and 11:
+[Releases](https://github.com/CykloneFij/intercom-satellite-desktop-windows/releases) — the release tagged `windows-1.2.0` — carries the two Windows packages for 64-bit Windows 10 and 11:
 
 - **The installer** — `intercom-satellite-1.2.0-windows-x64-installer.exe`. It puts the app in `C:\Program Files\Intercom Satellite` and asks Windows for the right to do so, or installs for your user alone with `/CURRENTUSER`. It offers a desktop icon, starting at logon, and the firewall rules; uninstalling takes its own rules with it and leaves your settings where they are.
 - **The portable zip** — `intercom-satellite-1.2.0-windows-x64-portable.zip`. Extract it anywhere and start `intercom-satellite.exe`: it carries its own Qt, FFmpeg and OpenSSL, so nothing is installed. The `firewall.ps1` beside it opens the ports once, from a PowerShell started as an administrator.

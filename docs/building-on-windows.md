@@ -136,28 +136,33 @@ its three rules, and left the other installation, its rules and the running app 
 `.github\workflows\build-windows.yml` does the same steps on GitHub's own Windows machine: it puts the
 Microsoft compiler in the path with `vcvars.ps1`, fetches Qt 6.12.1 with `fetch-qt.ps1`, builds with
 `windows-ninja`, runs `ctest`, packages with `package.ps1`, and keeps the installer and the zip as
-artifacts of the run. Started from a tag, it also publishes them as a release for that tag. It joins a
-release that already exists rather than starting a second one, so a tag that both the Linux workflow and
-this one build ends up with one release carrying the `.deb` and the Windows packages.
+artifacts of the run. A tag named `windows-1.2.0` also publishes them as a release; `windows-1.2.0-2` is
+the second build of the same version.
+
+The `windows-` name is not decoration. A tag has one release across a fork network, and upstream's
+release for `v1.2.0` is that one, so this fork is refused a release under `v1.2.0` — GitHub answers
+"a release with the same tag name already exists". A tag of its own, `windows-1.2.0`, is free to use, and
+it does not match the `v*` that the Linux *Build* workflow answers, so only the Windows build runs for it.
+
+It runs on three things: a push to `main`, a tag `v*` or `windows-*`, and *Run workflow* on the Actions
+page. Actions in a fork are switched off until someone switches them on once (**Settings → Actions →
+General → Allow all actions**), which is done here.
 
 The runner's own vcpkg is the one that gets used. `vcvars.ps1` keeps a `VCPKG_ROOT` you set, because the
 copy of vcpkg that Visual Studio ships has no git history of its own and answers a `vcpkg.json` without a
 `builtin-baseline` with an error.
 
-It runs on three things: a push to `main`, a tag `v*`, and *Run workflow* on the Actions page. Actions in a
-fork are switched off until someone switches them on once (**Settings → Actions → General → Allow all
-actions**), which is done here.
-
 What that means for upstream: this workflow watches **this** repository. Nothing at
 [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) starts a
-build here — upstream's own *Build* workflow answers only its own tags and *Run workflow*, and a fork's
-Actions never answer another repository's events. To get a Windows build of upstream's work, merge
+build here — upstream's own workflow answers only its own tags and *Run workflow*, and a fork's Actions
+never answer another repository's events. To get a Windows build of upstream's work, merge
 `upstream/main` into `main` here and push: the workflow runs and the run's page carries the two packages
-as artifacts, ready to try without making a release. When that merge is worth a release, tag it with the
-version in `CMakeLists.txt` — `git tag v1.2.0 && git push origin v1.2.0` — and the release job checks the
-tag against `project(intercom-satellite VERSION …)` before it publishes, the same check the Linux
-workflow runs. The inherited *Build* workflow answers the same tag, so one tag here can produce the
-`.deb` and the Windows packages in one release.
+as artifacts, ready to try without making a release. When that merge is worth a Windows release, tag it
+with the version in `CMakeLists.txt` — `git tag windows-1.2.0 && git push origin windows-1.2.0` — and the
+release job checks the tag against `project(intercom-satellite VERSION …)` before it publishes, the same
+kind of check the Linux workflow runs. A tag upstream has not used yet, such as a new `v1.3.0` from a
+version bump here, can carry a release in this fork as well; then the Linux workflow's release job is the
+one to publish it.
 
 `packaging\windows\fetch-qt.ps1` is what the workflow uses for Qt, and it works on a desktop too:
 

@@ -3,7 +3,8 @@ name: Build for Windows
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    # A tag from upstream builds the Windows packages as artifacts too. Only a windows-… tag publishes.
+    tags: ['v*', 'windows-*']
   workflow_dispatch:
 
 permissions:
@@ -68,7 +69,7 @@ jobs:
           path: build/installer/intercom-satellite-*windows-x64*
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/windows-')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -80,20 +81,22 @@ jobs:
           name: windows-packages
 
       - name: Check the tag against the app version
+        # Windows releases are tagged windows-1.2.0, or windows-1.2.0-2 for a rebuild of the same
+        # version. A tag upstream has already used, such as v1.2.0, cannot become a release here: a
+        # tag has one release across the fork network, and upstream's is the one that exists.
         run: |
           version=$(sed -n 's/^project(intercom-satellite VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version"
-            exit 1
+          case "$GITHUB_REF_NAME" in
+            "windows-$version"|"windows-$version"-[0-9]*) ;;
+            *) echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version"
+               exit 1 ;;
           fi
 
       - name: Publish the release
-        # The Linux workflow may already have made this tag a release with the .deb in it. Then the
-        # Windows packages join that release instead of starting one of their own.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=${GITHUB_REF_NAME#v}
+          version=$(sed -n 's/^project(intercom-satellite VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           packages=(intercom-satellite-*windows-x64*)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
               gh release upload "$GITHUB_REF_NAME" "${packages[@]}" --clobber

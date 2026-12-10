@@ -1,0 +1,59 @@
+name: Keep up with upstream
+
+on:
+  schedule:
+    - cron: '30 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Merge upstream and open a pull request
+        # GitHub has no way to answer another repository's events, so this is a scheduled look:
+        # fetch meiser79/main, merge it, and offer the merge as a pull request. The merge button
+        # stays yours, which is where the Windows changes get checked against the new code.
+        # A pull request opened with the workflow token does not start Build for Windows of its own
+        # accord; on the Actions page use Run workflow for that branch, or merge and let main build.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          repo: ${{ github.repository }}
+        run: |
+          git remote add upstream https://github.com/meiser79/intercom-satellite-desktop.git
+          git fetch --quiet upstream main
+          behind=$(git rev-list --count "origin/main..upstream/main")
+          echo "commits at upstream that main does not have: $behind"
+          if [ "$behind" = 0 ]; then
+            echo "Nothing new upstream."
+            exit 0
+          fi
+
+          git checkout -q -B upstream-sync origin/main
+          if ! git merge --no-edit upstream/main; then
+            git merge --abort
+            echo "::error::upstream/main conflicts with the Windows port. Merge it by hand:"
+            git merge-tree --write-tree --name-only origin/main upstream/main | sed -n '2,/^\s*$/p'
+            exit 1
+          fi
+
+          git push -q --force origin upstream-sync
+          title="Merge upstream/main ($(git log -1 --format=%s upstream/main))"
+          body="Everything new at [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop), $behind commits:
+
+          $(git log --format='- %s (%h)' "origin/main..upstream/main")
+
+          Build for Windows runs on this branch from the Actions page. Merge it into main when the
+          build and the tests are happy, and tag the result if the version in CMakeLists.txt is new."
+          if gh pr list --repo "$repo" --head upstream-sync --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
+              gh pr edit upstream-sync --repo "$repo" --title "$title" --body "$body"
+          else
+              gh pr create --repo "$repo" --base main --head upstream-sync --title "$title" --body "$body"
+          fi

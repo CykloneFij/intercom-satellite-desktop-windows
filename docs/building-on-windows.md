@@ -136,17 +136,21 @@ its three rules, and left the other installation, its rules and the running app 
 `.github\workflows\build-windows.yml` does the same steps on GitHub's own Windows machine: it puts the
 Microsoft compiler in the path with `vcvars.ps1`, fetches Qt 6.12.1 with `fetch-qt.ps1`, builds with
 `windows-ninja`, runs `ctest`, packages with `package.ps1`, and keeps the installer and the zip as
-artifacts of the run. A tag named `windows-1.2.0` also publishes them as a release; `windows-1.2.0-2` is
-the second build of the same version.
+artifacts of the run. Started from a tag `v*`, it also publishes them: it joins the release that tag
+already has, which the Linux workflow usually has just made, and starts one of its own when there is
+none. A fork can have its own release for a tag the parent repository also released — `v1.2.0` here has
+the `.deb` over at upstream and the Windows packages here.
 
-The `windows-` name is not decoration. A tag has one release across a fork network, and upstream's
-release for `v1.2.0` is that one, so this fork is refused a release under `v1.2.0` — GitHub answers
-"a release with the same tag name already exists". A tag of its own, `windows-1.2.0`, is free to use, and
-it does not match the `v*` that the Linux *Build* workflow answers, so only the Windows build runs for it.
+One trap in that: `gh release` run from a forked working copy asks the **parent** repository, which answers
+`a release with the same tag name already exists` or a flat 404. Name the repository —
+`gh release create … --repo CykloneFij/intercom-satellite-desktop-windows` — and it works. The workflow
+names it for the same reason. The `v1.2.0` release here was published that way by hand, from the build on
+this desktop, because the tag came with the fork and predates the Windows workflow.
 
-It runs on three things: a push to `main`, a tag `v*` or `windows-*`, and *Run workflow* on the Actions
-page. Actions in a fork are switched off until someone switches them on once (**Settings → Actions →
-General → Allow all actions**), which is done here.
+It runs on three things: a push to `main`, a tag `v*`, and *Run workflow* on the Actions page. Actions in a
+fork are switched off until someone switches them on once (**Settings → Actions → General → Allow all
+actions**), which is done here. A run takes about half an hour: Qt is downloaded, and FFmpeg and OpenSSL
+come from vcpkg, which builds them the first time and takes them from the Actions cache afterwards.
 
 The runner's own vcpkg is the one that gets used. `vcvars.ps1` keeps a `VCPKG_ROOT` you set, because the
 copy of vcpkg that Visual Studio ships has no git history of its own and answers a `vcpkg.json` without a
@@ -157,12 +161,13 @@ What that means for upstream: this workflow watches **this** repository. Nothing
 build here — upstream's own workflow answers only its own tags and *Run workflow*, and a fork's Actions
 never answer another repository's events. To get a Windows build of upstream's work, merge
 `upstream/main` into `main` here and push: the workflow runs and the run's page carries the two packages
-as artifacts, ready to try without making a release. When that merge is worth a Windows release, tag it
-with the version in `CMakeLists.txt` — `git tag windows-1.2.0 && git push origin windows-1.2.0` — and the
-release job checks the tag against `project(intercom-satellite VERSION …)` before it publishes, the same
-kind of check the Linux workflow runs. A tag upstream has not used yet, such as a new `v1.3.0` from a
-version bump here, can carry a release in this fork as well; then the Linux workflow's release job is the
-one to publish it.
+as artifacts, ready to try without making a release. When that merge is worth a release, tag it with the
+version in `CMakeLists.txt` — `git tag v1.2.1 && git push origin v1.2.1` — and the release job checks the
+tag against `project(intercom-satellite VERSION …)` before it publishes, the same check the Linux
+workflow runs. Both answer the same tag, and one release ends up carrying the `.deb` and the Windows
+packages. The Linux build is the shorter of the two, so it is normally the one that creates the release;
+should the Windows packages get there first, upstream's `gh release create` complains and re-running that
+job fixes it.
 
 `packaging\windows\fetch-qt.ps1` is what the workflow uses for Qt, and it works on a desktop too:
 

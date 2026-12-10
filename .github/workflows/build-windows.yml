@@ -3,8 +3,8 @@ name: Build for Windows
 on:
   push:
     branches: [main]
-    # A tag from upstream builds the Windows packages as artifacts too. Only a windows-… tag publishes.
-    tags: ['v*', 'windows-*']
+    # A tag from upstream builds the Windows packages as artifacts too, and publishes them.
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
           path: build/installer/intercom-satellite-*windows-x64*
 
   release:
-    if: startsWith(github.ref, 'refs/tags/windows-')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -81,34 +81,36 @@ jobs:
           name: windows-packages
 
       - name: Check the tag against the app version
-        # Windows releases are tagged windows-1.2.0, or windows-1.2.0-2 for a rebuild of the same
-        # version. A tag upstream has already used, such as v1.2.0, cannot become a release here: a
-        # tag has one release across the fork network, and upstream's is the one that exists.
         run: |
           version=$(sed -n 's/^project(intercom-satellite VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          case "$GITHUB_REF_NAME" in
-            "windows-$version"|"windows-$version"-[0-9]*) ;;
-            *) echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version"
-               exit 1 ;;
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the project version $version"
+            exit 1
           fi
 
       - name: Publish the release
+        # The Linux workflow publishes the same tag too, and its build is the quicker of the two, so
+        # normally it has made the release by the time this runs and the Windows packages join it. The
+        # repository is named because gh, working from a fork, otherwise asks the parent repository.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(sed -n 's/^project(intercom-satellite VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          version=${GITHUB_REF_NAME#v}
+          repo="$GITHUB_REPOSITORY"
           packages=(intercom-satellite-*windows-x64*)
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-              gh release upload "$GITHUB_REF_NAME" "${packages[@]}" --clobber
+          if gh release view "$GITHUB_REF_NAME" --repo "$repo" >/dev/null 2>&1; then
+              gh release upload "$GITHUB_REF_NAME" --repo "$repo" "${packages[@]}" --clobber
           else
-              gh release create "$GITHUB_REF_NAME" --title "Intercom Satellite Desktop App $version for Windows" \
-                  --notes "Built for 64-bit Windows 10 and 11 from the sources of this repository.
+              gh release create "$GITHUB_REF_NAME" --repo "$repo" \
+                  --title "Intercom Satellite Desktop App $version for Windows" \
+                  --notes "Built for 64-bit Windows 10 and 11 from the sources of this repository, with the Microsoft compiler, Qt and vcpkg for FFmpeg and OpenSSL.
 
-          The installer puts the app in Program Files, offers the firewall rules and a Start Menu
-          entry, and takes its own rules again when it is uninstalled. The portable zip carries its
-          own Qt, FFmpeg and OpenSSL: extract it anywhere and start intercom-satellite.exe, then run
-          firewall.ps1 from it once as an administrator.
+          The installer puts the app in Program Files, offers the firewall rules and a Start Menu entry,
+          and takes its own rules again when it is uninstalled. The portable zip carries its own Qt,
+          FFmpeg and OpenSSL: extract it anywhere and start intercom-satellite.exe, then run firewall.ps1
+          from it once as an administrator.
 
-          See docs/building-on-windows.md to build it yourself." \
+          The log is in %LOCALAPPDATA%\\intercom-satellite\\intercom.log, since the app has no console
+          window. Building it yourself: docs/building-on-windows.md." \
                   "${packages[@]}"
           fi

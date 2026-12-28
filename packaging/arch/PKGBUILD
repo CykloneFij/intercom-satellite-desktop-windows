@@ -1,0 +1,49 @@
+# Maintainer: David
+pkgname=intercom-satellite-desktop
+_pkgname=intercom-satellite
+pkgver=1.2.3
+pkgrel=1
+pkgdesc='Desktop intercom (calls, video calls, announcements) for Kiosk Satellite kiosks and phones'
+arch=('x86_64' 'aarch64')
+url='https://github.com/meiser79/intercom-satellite-desktop'
+license=('Apache-2.0')
+depends=(
+  'qt6-base'
+  'qt6-multimedia'
+  'qt6-multimedia-ffmpeg'
+  'qt6-websockets'
+  'qt6-svg'
+  'ffmpeg'
+  'openssl'
+)
+makedepends=('cmake' 'ninja' 'qt6-tools' 'pkgconf')
+optdepends=(
+  'pipewire-pulse: audio via PipeWire'
+  'qt6-translations: translated standard buttons (German)'
+)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        'openssl4-x509-name.patch')
+sha256sums=('dca3987285a238c6a6c72fb9265d8ecbcba85ac96bff6ffd321333c57c17b1b0'
+            'b3dc41008f56334a5a4f6cac547899a8a2baa6cf87a3e6e7b57156baddc4360d')
+
+prepare() {
+  # OpenSSL 4 returns a const X509_NAME* from X509_get_subject_name(); v1.2.3 doesn't compile without this.
+  patch -Np1 -d "$pkgname-$pkgver" -i "$srcdir/openssl4-x509-name.patch"
+}
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$pkgname-$pkgver/LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

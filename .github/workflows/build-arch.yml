@@ -1,0 +1,71 @@
+name: Build for Arch
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The same recipe as the CachyOS build (packaging/arch/PKGBUILD), built in an Arch container.
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - name: Install build tools and libraries
+        run: |
+          pacman -Syu --noconfirm --needed git cmake ninja pkgconf \
+            qt6-base qt6-multimedia qt6-multimedia-ffmpeg qt6-websockets qt6-svg qt6-tools \
+            ffmpeg openssl
+
+      - uses: actions/checkout@v7
+
+      - name: Build and test the package
+        # makepkg will not run as root. The recipe's check() runs the tests during makepkg.
+        run: |
+          useradd -m builder
+          mkdir -p dist
+          cp -r packaging/arch /home/builder/pkg
+          chown -R builder:builder /home/builder/pkg "$PWD/dist"
+          runuser -u builder -- env PKGDEST="$PWD/dist" bash -c 'cd /home/builder/pkg && makepkg --nodeps --noconfirm'
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-package
+          path: dist/*.pkg.tar.zst
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: arch-package
+
+      - name: Check the tag against the recipe
+        run: |
+          pkgver=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+          if [ "v$pkgver" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match pkgver=$pkgver in packaging/arch/PKGBUILD"
+            exit 1
+          fi
+
+      - name: Add the package to the release
+        # The Linux Build workflow makes the release for the tag; wait for it, then join it. The
+        # repository is named because gh, run from a fork, otherwise asks the parent repository.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          for i in $(seq 1 90); do
+            if gh release view "$GITHUB_REF_NAME" --repo "$repo" >/dev/null 2>&1; then break; fi
+            sleep 20
+          done
+          gh release upload "$GITHUB_REF_NAME" --repo "$repo" ./*.pkg.tar.zst --clobber

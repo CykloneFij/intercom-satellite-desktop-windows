@@ -68,6 +68,16 @@ jobs:
           powershell -File packaging\windows\package.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Show why a test crashed
+        # A failing test prints its message; the relay test once died without any output, which
+        # means a crash. Windows records those in the Application log: the faulting module, the
+        # exception code and the offset. Only when the job failed.
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1001} -MaxEvents 10 `
+            -ErrorAction SilentlyContinue | Format-List TimeCreated, ProviderName, Id, Message
+
       - name: Keep the packages
         uses: actions/upload-artifact@v7
         with:

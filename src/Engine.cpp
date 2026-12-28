@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QUrl>
 #include <QUuid>
+#include <QWebSocketHandshakeOptions>
 
 #include <algorithm>
 
@@ -64,7 +65,8 @@ Engine::Engine(Config &config, QObject *parent)
     connect(&refreshTimer, &QTimer::timeout, this, &Engine::refresh);
     connect(&pingTimer, &QTimer::timeout, this, [this] {
         // The kiosk pings such a call every 5 seconds; this side notices a dead link as soon.
-        if (link && isResumable && currentState == "in_call" && now() - lastPong > LINK_DEAD_MS)
+        if (link && isResumable && currentState == CallState::InCall &&
+            now() - lastPong > LINK_DEAD_MS)
             return linkLost(callId);
         if (link) link->ping();
         for (const auto &l : std::as_const(announcementLinks))
@@ -93,7 +95,8 @@ bool Engine::start(QString *error, bool mdns) {
                                    .arg(config.port())
                                    .arg(config.tls() ? QString(", TLS port %1").arg(endpointPort())
                                                      : QString());
-    for (Peer p : config.manualPeers()) peers.insert(p.addressKey(), p);
+    for (const Peer &p : config.manualPeers()) kiosks.addManual(p.path());
+    reconcile();
     restartRelay();
     if (mdns) {
         discovery = std::make_unique<Discovery>(config.id(), config.name(), APP_VERSION,
@@ -236,28 +239,15 @@ QString Engine::display(const Peer &p) const {
 void Engine::found(const QString &host, int port, bool tls, const QString &id,
                    const QString &name) {
     if (id == config.id()) return;
-    Peer p(host, port, tls);
-    p.id = id;
-    p.name = name;
-    p.seen = now();
-    // Found on the network: reached directly from now on, not through the relay. It keeps
-    // what the list showed until its check settles, rather than flashing "Checking".
-    auto old = peers.find(p.addressKey());
-    if (old == peers.end() || old->viaRelay) {
-        qCInfo(lcKiosks).noquote() << "found" << who(p) << "port" << port;
-        if (old != peers.end()) {
-            // mDNS answers only on the same network, so it counts as home at once; if the check
-            // fails after all, the relay comes back.
-            p.status = old->status;
-            p.ready = old->ready;
-            p.problem = old->problem;
-            p.video = old->video;
-            p.version = old->version;
-        }
-        peers.insert(p.addressKey(), p);
-        emit changed();
-    }
-    probe(p.addressKey());
+    Endpoint at{host, port, tls};
+    kiosks.found({id, name, at}, now());
+    reconcile();
+    QString key = KioskList::keyFor(id, at.key());
+    auto it = peers.find(key);
+    if (it == peers.end()) return;
+    // Found on the network while reached through the relay: home again, if it answers there.
+    if (it->viaRelay && it->direct == at) checkDirect(key);
+    else probe(key);
 }
 
 bool Engine::add(const QString &address, QString *error) {
@@ -269,57 +259,110 @@ bool Engine::add(const QString &address, QString *error) {
     }
     int port = url.port(2324);
     if (port == 80 || port == 443) port = 2324;
-    Peer p(url.host(), port, url.scheme() == "https");
-    p.manual = true;
-    peers.insert(p.addressKey(), p);
-    qCInfo(lcKiosks).noquote() << "added" << p.addressKey();
+    Endpoint at{url.host(), port, url.scheme() == "https"};
+    kiosks.addManual(at);
+    qCInfo(lcKiosks).noquote() << "added" << at.key();
     savePeers();
-    probe(p.addressKey());
+    reconcile();
+    for (const Peer &p : std::as_const(peers))
+        if (p.manual && p.direct == at) probe(p.key);
     emit changed();
     return true;
 }
 
-void Engine::remove(const QString &addressKey) {
-    auto it = peers.find(addressKey);
-    if (it == peers.end()) return;
+void Engine::remove(const QString &key) {
+    auto it = peers.find(key);
+    if (it == peers.end() || !it->manual) return;
     config.forget(*it);
-    qCInfo(lcKiosks).noquote() << "removed" << it.key();
-    loggedStates.remove(it.key());
-    peers.erase(it);
+    qCInfo(lcKiosks).noquote() << "removed" << who(*it);
+    kiosks.removeManual(*it);
     savePeers();
+    reconcile();
     emit changed();
 }
 
 void Engine::savePeers() {
     QList<Peer> manual;
-    for (const Peer &p : std::as_const(peers))
-        if (p.manual) manual << p;
+    for (const Endpoint &at : kiosks.manualList()) manual << Peer(at.host, at.port, at.tls);
     config.setManualPeers(manual);
+}
+
+void Engine::reconcile() {
+    KioskList::Change change = kiosks.reconcile(peers);
+    for (const QString &key : std::as_const(change.removed)) {
+        qCInfo(lcKiosks).noquote() << "left the list:" << key;
+        loggedStates.remove(key);
+    }
+    for (const QString &key : std::as_const(change.added)) {
+        qCInfo(lcKiosks).noquote() << "listed" << who(peers[key]);
+        probe(key);
+    }
+    if (!change.added.isEmpty() || !change.removed.isEmpty()) emit changed();
+}
+
+bool Engine::usable(const Endpoint &at) const {
+    if (at.isNull()) return false;
+    // Directly only on a local network; through the relay only while its tunnel is up.
+    return at.relay ? relay && relay->port() > 0 : !Discovery::localIp().isEmpty();
 }
 
 void Engine::refresh() {
     if (!running) return;
-    for (const QString &key : peers.keys()) probe(key);
+    // On a local network kiosks reached through the relay are tried directly now and then.
+    bool direct = ++refreshes % 3 == 0 && !Discovery::localIp().isEmpty();
+    for (const QString &key : peers.keys()) {
+        const Peer &p = peers[key];
+        if (direct && p.viaRelay && !p.direct.isNull()) checkDirect(key);
+        probe(key);
+    }
+    // Also with no kiosk listed: started at home, the relay paused before the gateway named any.
+    updateRelayMode();
 }
 
-void Engine::probe(const QString &key) {
+void Engine::probe(const QString &key, bool second) {
     auto it = peers.find(key);
     if (it == peers.end() || !running) return;
-    if (now() - it->checked < 1500) return;
+    if (!second && now() - it->checked < 1500) return;
     it->checked = now();
-    if (!reachable(*it)) return settle(key, Peer::Status::Unreachable, tr("Relay not connected"));
-    if (!it->adminTls) return fetchIdentity(key);
+    // The path in use first, then the other.
+    if (!usable(it->path())) {
+        Endpoint other = it->other();
+        if (!usable(other))
+            return settle(key, Peer::Status::Unreachable,
+                          it->viaRelay ? tr("Relay not connected") : tr("No local network"));
+        it->use(other);
+        second = true;
+    }
+    if (!it->adminTls) return fetchIdentity(key, false, second);
     quint64 seq = it->probe = ++probes;
     Tls::inspect(it->host, it->adminPort, this,
-                 [this, key, seq](const QString &shown, const QString &error) {
+                 [this, key, seq, second](const QString &shown, const QString &error) {
         auto it = peers.find(key);
         if (it == peers.end() || it->probe != seq) return;
-        if (confirmed(*it, it->adminPort, shown, error)) fetchIdentity(key);
+        if (confirmed(*it, it->adminPort, shown, error)) fetchIdentity(key, false, second);
         else settle(key, it->status, it->problem);
     }, proxyFor(*it));
 }
 
-void Engine::fetchIdentity(const QString &key, bool again) {
+void Engine::failed(const QString &key, const QString &problem, bool second) {
+    auto it = peers.find(key);
+    if (it == peers.end()) return;
+    Endpoint at = it->path();
+    // An mDNS address silent for long leaves that source; the kiosk stays if another names it.
+    if (!at.relay && kiosks.direct(at, false, now(), STALE_MS)) {
+        reconcile();
+        it = peers.find(key);
+        if (it == peers.end()) return;
+    }
+    Endpoint other = it->other();
+    if (!second && usable(other)) {
+        it->use(other);
+        return probe(key, true);
+    }
+    settle(key, Peer::Status::Unreachable, problem);
+}
+
+void Engine::fetchIdentity(const QString &key, bool again, bool second) {
     Peer &target = peers[key];
     quint64 seq = target.probe = ++probes;
     QNetworkRequest request(QUrl(target.base(true) + "/api/intercom/identity"));
@@ -327,7 +370,7 @@ void Engine::fetchIdentity(const QString &key, bool again) {
     if (target.adminTls) request.setSslConfiguration(Tls::client());
     QNetworkReply *reply = netFor(target).get(request);
     if (target.adminTls) Tls::guard(reply, config.pin(target.host, target.adminPort));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, key, again, seq] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, key, again, seq, second] {
         reply->deleteLater();
         auto current = peers.find(key);
         if (current == peers.end() || current->probe != seq) return;
@@ -336,55 +379,51 @@ void Engine::fetchIdentity(const QString &key, bool again) {
             // just before this one. The kiosk keeps what it showed and is asked once more after
             // a moment; after a second 429 the next regular check tells.
             if (!again)
-                QTimer::singleShot(BUSY_RETRY_MS, this, [this, key] {
-                    if (running && peers.contains(key)) fetchIdentity(key, true);
+                QTimer::singleShot(BUSY_RETRY_MS, this, [this, key, second] {
+                    if (running && peers.contains(key)) fetchIdentity(key, true, second);
                 });
             return;
         }
         QJsonObject j = parse(replyBody(reply));
         QString id = j.value("id").toString();
-        if (!id.isEmpty()) {
-            // The same device found at another address before, such as after a new IP address.
-            for (auto other = peers.begin(); other != peers.end();) {
-                if (other.key() != key && !other->manual && other->id == id)
-                    other = peers.erase(other);
-                else
-                    ++other;
+        QString where = tr("Identity at port %1").arg(current->adminPort);
+        if (reply->error() != QNetworkReply::NoError)
+            return failed(key, where + ": " + reply->errorString(), second);
+        if (id.isEmpty()) return failed(key, where + ": " + tr("not an intercom"), second);
+        Endpoint at = current->path();
+        QString listed = key;
+        if (!at.relay) {
+            kiosks.direct(at, true, now(), STALE_MS);
+            // An address added by hand joins its kiosk's entry, or leaves when it is this app.
+            if (current->manual && kiosks.answered(at, id)) {
+                reconcile();
+                listed = KioskList::keyFor(id, at.key());
+                if (!peers.contains(listed)) return;
             }
         }
-        Peer &p = peers[key];
-        QString where = tr("Identity at port %1").arg(p.adminPort);
-        if (reply->error() != QNetworkReply::NoError)
-            return settle(key, Peer::Status::Unreachable, where + ": " + reply->errorString());
-        if (j.value("id").toString().isEmpty())
-            return settle(key, Peer::Status::Unreachable, where + ": " + tr("not an intercom"));
+        Peer &p = peers[listed];
         p.id = id;
         p.seen = now();
         p.name = j.value("name").toString();
         p.version = j.value("version").toString();
         p.video = j.value("video").toBool();
         p.resume = j.value("resume").toBool();
-        if (p.id == config.id()) {
-            peers.remove(key);
-            emit changed();
-            return;
-        }
         QJsonObject endpoint = j.value("endpoint").toObject();
         p.port = endpoint.isEmpty() ? p.adminPort : endpoint.value("port").toInt();
         p.tls = endpoint.isEmpty() ? p.adminTls : endpoint.value("tls").toBool();
         if (p.port < 1 || p.port > 65535)
-            return settle(key, Peer::Status::Unreachable, tr("Invalid port %1").arg(p.port));
-        if (!j.value("enabled").toBool()) return settle(key, Peer::Status::Off);
+            return settle(listed, Peer::Status::Unreachable, tr("Invalid port %1").arg(p.port));
+        if (!j.value("enabled").toBool()) return settle(listed, Peer::Status::Off);
         if (Wire::fingerprint(config.key()) != j.value("key").toString())
-            return settle(key, Peer::Status::KeyMismatch);
-        if (p.tls != config.tls()) return settle(key, Peer::Status::TlsMismatch);
-        if (j.value("dnd").toBool()) return settle(key, Peer::Status::Dnd);
-        if (!p.tls) return settle(key, Peer::Status::Ready);
-        Tls::inspect(p.host, p.port, this, [this, key, seq](const QString &shown, const QString &error) {
-            auto it = peers.find(key);
+            return settle(listed, Peer::Status::KeyMismatch);
+        if (p.tls != config.tls()) return settle(listed, Peer::Status::TlsMismatch);
+        if (j.value("dnd").toBool()) return settle(listed, Peer::Status::Dnd);
+        if (!p.tls) return settle(listed, Peer::Status::Ready);
+        Tls::inspect(p.host, p.port, this, [this, listed, seq](const QString &shown, const QString &error) {
+            auto it = peers.find(listed);
             if (it == peers.end() || it->probe != seq) return;
-            if (confirmed(*it, it->port, shown, error)) settle(key, Peer::Status::Ready);
-            else settle(key, it->status, it->problem);
+            if (confirmed(*it, it->port, shown, error)) settle(listed, Peer::Status::Ready);
+            else settle(listed, it->status, it->problem);
         }, proxyFor(p));
     });
 }
@@ -392,20 +431,12 @@ void Engine::fetchIdentity(const QString &key, bool again) {
 void Engine::settle(const QString &key, Peer::Status status, const QString &problem) {
     auto it = peers.find(key);
     if (it == peers.end()) return;
-    // Ready stays as it was while the check runs, so the list doesn't flicker offline.
-    if (status == Peer::Status::Unreachable && !it->manual && !it->viaRelay &&
-        now() - it->seen > STALE_MS) {
-        qCInfo(lcKiosks).noquote() << "dropped" << who(*it) << "- not seen for two minutes";
-        loggedStates.remove(key);
-        peers.erase(it);
-        emit changed();
-        return;
-    }
     it->status = status;
     it->problem = problem;
     it->ready = status == Peer::Status::Ready;
     // Each check settles; the log says only what changed.
-    QString state = statusName(status) + (problem.isEmpty() ? QString() : ": " + problem);
+    QString state = statusName(status) + (problem.isEmpty() ? QString() : ": " + problem) +
+                    (it->viaRelay ? ", via relay" : "");
     if (loggedStates.value(key) != state) {
         loggedStates.insert(key, state);
         qCInfo(lcKiosks).noquote() << who(*it) << "-" << state;
@@ -435,15 +466,15 @@ bool Engine::confirmed(Peer &p, int port, const QString &shown, const QString &e
     return true;
 }
 
-void Engine::trust(const QString &addressKey) {
-    auto it = peers.find(addressKey);
+void Engine::trust(const QString &key) {
+    auto it = peers.find(key);
     if (it == peers.end() || it->candidatePin.isEmpty()) return;
     config.setPin(it->host, it->candidatePort, it->candidatePin, it->id);
     it->candidatePin.clear();
     it->checked = 0;
     net.clearConnectionCache();
     relayNet.clearConnectionCache();
-    probe(addressKey);
+    probe(key);
 }
 
 void Engine::trustCaller() {
@@ -519,8 +550,8 @@ QString Engine::reason(const QString &status) const {
 
 // ---------------------------------------------------------------- outgoing call
 
-void Engine::call(const QString &addressKey, bool withCamera) {
-    auto it = peers.find(addressKey);
+void Engine::call(const QString &key, bool withCamera) {
+    auto it = peers.find(key);
     if (!running || active() || it == peers.end() || !it->ready) return;
     resetVideo();
     Peer target = *it;
@@ -534,7 +565,7 @@ void Engine::call(const QString &addressKey, bool withCamera) {
     startedAt = now();
     isHandsFree = false;
     isSending = false;
-    currentState = "calling";
+    currentState = CallState::Calling;
     detailText.clear();
     QString id = callId;
     arm(65000, tr("No answer"));
@@ -542,11 +573,41 @@ void Engine::call(const QString &addressKey, bool withCamera) {
     emit changed();
     QJsonObject body{{"call", id}, {"kind", "call"}, {"from", self(target)}};
     if (config.video()) body.insert("video", QJsonObject{{"camera", camera}});
+    invite(target, body, camera, false);
+}
+
+void Engine::invite(const Peer &target, const QJsonObject &body, bool camera, bool other) {
+    QString id = callId;
     post(target, "/api/intercom/call", body, id,
-         [this, id, target, camera](const QJsonObject &r, const QString &error) {
+         [this, id, target, body, camera, other](const QJsonObject &r, const QString &error) {
              if (id != callId) return;
              if (!error.isEmpty() && r.value("status").toString().isEmpty()) {
                  qCWarning(lcCall).noquote() << "call to" << who(target) << "failed:" << error;
+                 // The path the list had is gone, as after leaving home: the call takes the
+                 // other, and waits for the relay's tunnel should it not be up yet. The call's
+                 // own timeout bounds the wait.
+                 Endpoint path = target.other();
+                 if (!other && !path.isNull() && (usable(path) || (path.relay && relay))) {
+                     Peer next = target;
+                     next.moveTo(path);
+                     waitingCall = [this, next, body, camera] {
+                         peer = next;
+                         QJsonObject b = body;
+                         b.insert("from", self(next));
+                         invite(next, b, camera, true);
+                     };
+                     if (usable(path)) {
+                         qCInfo(lcCall).noquote() << "trying" << who(next);
+                         return sendWaitingCall();
+                     }
+                     // Paused at home, the relay comes back at once; during the call it does not
+                     // pause again.
+                     qCInfo(lcCall) << "waiting for the relay";
+                     settle(target.key, Peer::Status::Unreachable, error);
+                     relay->setPaused(false);
+                     refresh();
+                     return;
+                 }
                  return endIf(id, tr("Kiosk not reachable"), false);
              }
              QString status = r.value("status").toString();
@@ -562,6 +623,13 @@ void Engine::call(const QString &addressKey, bool withCamera) {
              if (camera) this->camera(true);
              connectVideo(target, id);
          });
+}
+
+void Engine::sendWaitingCall() {
+    if (!waitingCall || currentState != CallState::Calling) return;
+    auto send = std::move(waitingCall);
+    waitingCall = nullptr;
+    send();
 }
 
 // ---------------------------------------------------------------- announcements
@@ -601,7 +669,7 @@ void Engine::announce(const QStringList &ids) {
     startedAt = now();
     isHandsFree = false;
     isSending = false;
-    currentState = "broadcasting";
+    currentState = CallState::Broadcasting;
     announcementTitle = targets.size() == 1 ? display(targets.first()) : tr("Announcement");
     updateAnnouncementDetail();
     QString id = callId;
@@ -613,7 +681,7 @@ void Engine::announce(const QStringList &ids) {
              {{"call", id}, {"kind", "broadcast"}, {"from", self(target)}}, id,
              [this, id, target](const QJsonObject &r, const QString &error) {
                  QString status = r.value("status").toString();
-                 if (id != callId || currentState != "broadcasting") {
+                 if (id != callId || currentState != CallState::Broadcasting) {
                      if (status == "listening")
                          post(target, "/api/intercom/call/" + id, {{"action", "hangup"}}, id);
                      return;
@@ -642,7 +710,7 @@ void Engine::updateAnnouncementDetail() {
 }
 
 void Engine::announcementFailed(const QString &id, const QString &peerId, const QString &status) {
-    if (id != callId || currentState != "broadcasting") return;
+    if (id != callId || currentState != CallState::Broadcasting) return;
     announcementPeers.remove(peerId);
     announcementStates.insert(peerId, status);
     updateAnnouncementDetail();
@@ -662,12 +730,13 @@ void Engine::connectAnnouncement(const Peer &target, const QString &id) {
     QWebSocket *ws = socketTo(target);
     QString peerId = target.id;
     connect(ws, &QWebSocket::connected, this, [this, ws, id, peerId] {
-        if (id != callId || currentState != "broadcasting" ||
+        if (id != callId || currentState != CallState::Broadcasting ||
             !announcementPeers.contains(peerId)) {
             ws->close();
             return;
         }
         announcementLinks.insert(peerId, ws);
+        agreeAudio(ws);
         if (connectedAt == 0) {
             if (!audio.start(true)) {
                 qCWarning(lcApp).noquote() << "sound:" << audio.problem();
@@ -687,12 +756,12 @@ void Engine::connectAnnouncement(const Peer &target, const QString &id) {
     });
     connect(ws, &QWebSocket::disconnected, this, [this, ws, id, peerId] {
         ws->deleteLater();
-        if (id != callId || currentState != "broadcasting") return;
+        if (id != callId || currentState != CallState::Broadcasting) return;
         if (announcementLinks.value(peerId) == ws) announcementLinks.remove(peerId);
         else if (announcementLinks.contains(peerId)) return;
         announcementFailed(id, peerId, tr("Connection ended"));
     });
-    ws->open(socketUrl(target, "/api/intercom/audio/" + id, wire.token(id, config.id())));
+    openAudio(ws, socketUrl(target, "/api/intercom/audio/" + id, wire.token(id, config.id())));
 }
 
 // ---------------------------------------------------------------- incoming call
@@ -738,16 +807,16 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
     startedAt = now();
     detailText.clear();
     if (isBroadcast) {
-        currentState = "listening";
+        currentState = CallState::Listening;
         arm(12000, tr("The announcement did not connect"));
     } else {
-        currentState = "ringing";
+        currentState = CallState::Ringing;
         arm(45000, tr("Missed call"));
         emit incomingCall(peerName(), farIsOn);
         if (caller.tls)
             Tls::inspect(caller.host, caller.port, this,
                          [this, id](const QString &shown, const QString &error) {
-                if (id != callId || currentState != "ringing") return;
+                if (id != callId || currentState != CallState::Ringing) return;
                 confirmed(peer, peer.port, shown, error);
                 emit changed();
             }, proxyFor(caller));
@@ -759,14 +828,14 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
 }
 
 void Engine::answer(bool withCamera) {
-    if (currentState != "ringing") return;
+    if (currentState != CallState::Ringing) return;
     if (peer.tls && (config.pin(peer.host, peer.port).isEmpty() || !peer.candidatePin.isEmpty())) {
         detailText = tr("Please confirm the certificate first");
         emit changed();
         return;
     }
     QString id = callId;
-    currentState = "connecting";
+    currentState = CallState::Connecting;
     arm(12000, tr("The audio connection failed"));
     qCInfo(lcCall) << "answered";
     if (withCamera) camera(true);
@@ -780,19 +849,19 @@ void Engine::answer(bool withCamera) {
 }
 
 void Engine::decline() {
-    if (currentState == "ringing") finish(tr("Call declined"), true);
+    if (currentState == CallState::Ringing) finish(tr("Call declined"), true);
 }
 
 void Engine::hangUp() {
     // Before the kiosk answered, the call was cancelled rather than ended, as the kiosk is told.
-    finish(currentState == "calling" ? tr("Call cancelled") : tr("Call ended"), true);
+    finish(currentState == CallState::Calling ? tr("Call cancelled") : tr("Call ended"), true);
 }
 
 QJsonObject Engine::signal(const QString &id, const QJsonObject &body, const QString &token,
                            const QString &) {
     QJsonObject claims = wire.verify(token, id);
     QString action = body.value("action").toString();
-    if (id == callId && currentState == "broadcasting" && !claims.isEmpty()) {
+    if (id == callId && currentState == CallState::Broadcasting && !claims.isEmpty()) {
         QString member = claims.value("from").toString();
         if (announcementPeers.contains(member) &&
             (action == "hangup" || action == "decline" || action == "cancel")) {
@@ -810,9 +879,10 @@ QJsonObject Engine::signal(const QString &id, const QJsonObject &body, const QSt
         peer.id != claims.value("from").toString())
         return {{"code", 403}, {"ok", false}};
     if (action == "answer") {
-        if (!isOutgoing || currentState != "calling") return {{"code", 409}, {"ok", false}};
+        if (!isOutgoing || currentState != CallState::Calling)
+            return {{"code", 409}, {"ok", false}};
         qCInfo(lcCall).noquote() << who(peer) << "answered";
-        currentState = "connecting";
+        currentState = CallState::Connecting;
         arm(12000, tr("The audio connection failed"));
         emit changed();
         Peer p = peer;
@@ -833,7 +903,7 @@ bool Engine::allowAudio(const QString &id, const QString &token) {
     QJsonObject claims = wire.verify(token, id);
     return !claims.isEmpty() && id == callId && !isOutgoing && !peer.id.isEmpty() &&
            peer.id == claims.value("from").toString() &&
-           (currentState == "connecting" || currentState == "listening") && !link;
+           (currentState == CallState::Connecting || currentState == CallState::Listening) && !link;
 }
 
 void Engine::connectAudio(const Peer &p, const QString &id) {
@@ -847,12 +917,12 @@ void Engine::connectAudio(const Peer &p, const QString &id) {
         if (isReconnecting && id == callId) return retryResumeLater(id);
         endIf(id, tr("Audio connection failed: %1").arg(ws->errorString()), false);
     });
-    ws->open(socketUrl(p, "/api/intercom/audio/" + id, wire.token(id, config.id())));
+    openAudio(ws, socketUrl(p, "/api/intercom/audio/" + id, wire.token(id, config.id())));
 }
 
 void Engine::attach(const QString &id, QWebSocket *socket) {
     if (!socket->parent()) socket->setParent(this);
-    if (isReconnecting && id == callId && currentState == "in_call" && !link) {
+    if (isReconnecting && id == callId && currentState == CallState::InCall && !link) {
         link = socket;
         watchLink(id, socket);
         isReconnecting = false;
@@ -863,7 +933,8 @@ void Engine::attach(const QString &id, QWebSocket *socket) {
         emit changed();
         return;
     }
-    if (id != callId || !(currentState == "connecting" || currentState == "listening") || link) {
+    if (id != callId ||
+        !(currentState == CallState::Connecting || currentState == CallState::Listening) || link) {
         socket->close();
         socket->deleteLater();
         return;
@@ -877,7 +948,7 @@ void Engine::attach(const QString &id, QWebSocket *socket) {
     }
     timeout.stop();
     connectedAt = now();
-    currentState = isBroadcast ? "listening" : "in_call";
+    currentState = isBroadcast ? CallState::Listening : CallState::InCall;
     qCInfo(lcCall).noquote() << (isBroadcast ? "announcement plays" : "connected with " + who(peer));
     if (!isBroadcast && !audio.microphoneAvailable()) {
         if (sound) qCWarning(lcApp).noquote() << "listening only, no microphone:" << audio.problem();
@@ -893,10 +964,33 @@ void Engine::attach(const QString &id, QWebSocket *socket) {
     emit changed();
 }
 
+void Engine::openAudio(QWebSocket *ws, const QUrl &url) {
+    QWebSocketHandshakeOptions options;
+    options.setSubprotocols({G722::PROTOCOL});
+    ws->open(QNetworkRequest(url), options);
+}
+
+void Engine::agreeAudio(QWebSocket *socket) {
+    if (socket->subprotocol() != G722::PROTOCOL || coded.contains(socket)) return;
+    coded.insert(socket, std::make_shared<Coded>());
+    connect(socket, &QObject::destroyed, this, [this, socket] { coded.remove(socket); });
+    qCInfo(lcCall) << "audio as G.722 through the relay";
+}
+
+void Engine::sendAudioTo(QWebSocket *ws, const QByteArray &pcm) {
+    auto c = coded.value(ws);
+    QByteArray out = c ? c->encoder.encode(pcm) : pcm;
+    if (!out.isEmpty()) ws->sendBinaryMessage(out);
+}
+
 void Engine::watchLink(const QString &id, QWebSocket *socket) {
     lastPong = now();
+    agreeAudio(socket);
     connect(socket, &QWebSocket::binaryMessageReceived, this, [this, socket](const QByteArray &b) {
-        if (socket == link) audio.play(b);
+        if (socket != link) return;
+        audioReceived++;
+        auto c = coded.value(socket);
+        audio.play(c ? c->decoder.decode(b) : b);
     });
     connect(socket, &QWebSocket::textMessageReceived, this, [this, socket](const QString &t) {
         if (socket == link) message(t);
@@ -908,7 +1002,7 @@ void Engine::watchLink(const QString &id, QWebSocket *socket) {
         socket->deleteLater();
         if (socket != link) return;
         // Closed without an end: a kiosk that takes the call back holds it meanwhile.
-        if (isResumable && id == callId && currentState == "in_call") linkLost(id);
+        if (isResumable && id == callId && currentState == CallState::InCall) linkLost(id);
         else endIf(id, tr("Connection ended"), false);
     });
 }
@@ -923,7 +1017,7 @@ bool Engine::takesResume(const QString &id) const {
 }
 
 void Engine::linkLost(const QString &id) {
-    if (id != callId || currentState != "in_call") return;
+    if (id != callId || currentState != CallState::InCall) return;
     QPointer<QWebSocket> old = link;
     link = nullptr;
     if (old) {
@@ -947,8 +1041,9 @@ void Engine::linkLost(const QString &id) {
 
 void Engine::moveCall() {
     if (!isResumable || peer.viaRelay) return;
-    if (currentState == "in_call") linkLost(callId);
-    else if (currentState == "calling" || currentState == "ringing") startResume(callId);
+    if (currentState == CallState::InCall) linkLost(callId);
+    else if (currentState == CallState::Calling || currentState == CallState::Ringing)
+        startResume(callId);
 }
 
 void Engine::startResume(const QString &id) {
@@ -969,14 +1064,14 @@ void Engine::retryResumeLater(const QString &id) {
 // The tunnel came up or its kiosk list changed: a call waiting for a path sends resume now, not
 // with its next try.
 void Engine::resumeThroughRelay() {
-    if (isResumable && isReconnecting && currentState == "in_call" && relay &&
+    if (isResumable && isReconnecting && currentState == CallState::InCall && relay &&
         relay->port() > 0 && resuming.isEmpty())
         startResume(callId);
 }
 
 bool Engine::resumeLive() const {
-    return currentState == "calling" || currentState == "ringing" ||
-           (currentState == "in_call" && isReconnecting);
+    return currentState == CallState::Calling || currentState == CallState::Ringing ||
+           (currentState == CallState::InCall && isReconnecting);
 }
 
 void Engine::resume(const QString &id) {
@@ -1004,24 +1099,16 @@ void Engine::resume(const QString &id) {
 }
 
 std::optional<Peer> Engine::pathTo(const Peer &call) const {
-    bool local = !Discovery::localIp().isEmpty();
-    std::optional<Peer> relayed;
-    bool listed = false;
-    for (const Peer &p : peers) {
-        if (p.id != call.id) continue;
-        listed = true;
-        if (!p.ready) continue;
-        if (!p.viaRelay) {
-            if (local) return p;
-        } else if (relay && relay->port() > 0 && reachable(p)) {
-            relayed = p;
+    for (const Peer &p : peers)
+        if (p.id == call.id) {
+            // A listed kiosk on its path, as the check found it.
+            if (p.ready && usable(p.path())) return p;
+            return std::nullopt;
         }
-    }
-    if (listed || call.viaRelay) return relayed;
     // A caller that is no listed kiosk, such as the gateway calling for a bridge: its address
     // from the call, directly on a local network, else through the relay, which reaches the
     // gateway's own ports.
-    if (local) return call;
+    if (!Discovery::localIp().isEmpty() && !call.viaRelay) return call;
     if (!relay || relay->port() <= 0) return std::nullopt;
     Peer p = call;
     p.viaRelay = true;
@@ -1036,7 +1123,7 @@ void Engine::resumed(const QString &id, const Peer &p) {
     if (peer.name.isEmpty()) peer.name = name;
     qCInfo(lcCall).noquote() << "call resumed with" << who(peer);
     emit changed();
-    if (currentState != "in_call") return;
+    if (currentState != CallState::InCall) return;
     connectAudio(p, id);
     if (videoAgreed) connectVideo(p, id);
 }
@@ -1053,11 +1140,11 @@ void Engine::message(const QString &t) {
 }
 
 void Engine::talk(bool on) {
-    if (currentState != "in_call" && currentState != "broadcasting") return;
+    if (currentState != CallState::InCall && currentState != CallState::Broadcasting) return;
     isSending = on && audio.microphoneAvailable();
     audio.setSending(isSending);
     QString m = text({{"type", "talk"}, {"on", isSending}});
-    if (currentState == "broadcasting") {
+    if (currentState == CallState::Broadcasting) {
         for (const auto &l : std::as_const(announcementLinks))
             if (l) l->sendTextMessage(m);
     } else if (link) {
@@ -1072,11 +1159,12 @@ void Engine::setHandsFree(bool on) {
 }
 
 void Engine::sendAudio(const QByteArray &frame) {
-    if (currentState == "broadcasting") {
+    if (currentState == CallState::Broadcasting) {
         for (const auto &l : std::as_const(announcementLinks))
-            if (l) l->sendBinaryMessage(frame);
-    } else if (link && currentState == "in_call") {
-        link->sendBinaryMessage(frame);
+            if (l) sendAudioTo(l, frame);
+    } else if (link && currentState == CallState::InCall) {
+        audioSent++;
+        sendAudioTo(link, frame);
     }
 }
 
@@ -1091,8 +1179,8 @@ QString Engine::peerName() const {
 // ---------------------------------------------------------------- video
 
 bool Engine::videoLive() const {
-    return currentState == "calling" || currentState == "ringing" ||
-           currentState == "connecting" || currentState == "in_call";
+    return currentState == CallState::Calling || currentState == CallState::Ringing ||
+           currentState == CallState::Connecting || currentState == CallState::InCall;
 }
 
 bool Engine::allowVideo(const QString &id, const QString &token) {
@@ -1113,7 +1201,8 @@ void Engine::attachVideo(const QString &id, QWebSocket *socket) {
 
 void Engine::setVideoLink(QWebSocket *socket) {
     delete videoLink;
-    videoLink = new VideoLink(socket, this);
+    videoLink = new VideoLink(
+        socket, peer.viaRelay ? VideoLink::RELAYED_IN_FLIGHT : VideoLink::MAX_IN_FLIGHT, this);
     qCInfo(lcCall) << "video connected";
     QString id = callId;
     connect(videoLink, &VideoLink::frame, this, &Engine::farFrame);
@@ -1129,12 +1218,17 @@ void Engine::setVideoLink(QWebSocket *socket) {
             emit changed();
         } else if (type == "key") {
             encoder.forceKey();
+            // Frames were lost on the way: the far side's decoder, or the gateway, which
+            // acknowledges an intercom's frames itself on the home network and drops what the
+            // tunnel does not carry. As for a drop here, the bitrate comes down.
+            if (int r = rate.frame(true, clock.elapsed())) encoder.setBitrate(r);
         }
     });
     VideoLink *current = videoLink;
     connect(videoLink, &VideoLink::closed, this, [this, current, id] {
         if (videoLink != current) return;
         qCInfo(lcCall) << "video closed";
+        logVideo();
         videoLink->deleteLater();
         videoLink = nullptr;
         // The voice carries on without video; the caller keeps trying while the call lasts.
@@ -1173,8 +1267,10 @@ bool Engine::camera(bool on) {
     if (on) {
         if (isBroadcast || !videoAgreed || !videoLive() || !config.video()) return false;
         cameraIsOn = true;
-        encoder.forceKey();
-        cameraSource.start(config.camera());
+        VideoQuality q = VideoQuality::of(config.videoQuality());
+        encoder.setQuality(q);
+        rate = VideoRate(q.bitrate);
+        cameraSource.start(config.camera(), q.width, q.height, q.fps);
     } else {
         cameraIsOn = false;
         cameraSource.stop();
@@ -1190,7 +1286,10 @@ void Engine::picture(const QImage &image) {
     emit selfPicture(image);
     if (!videoLink) return;
     QByteArray frame = encoder.encode(image, quint32(clock.elapsed()));
-    if (!frame.isEmpty()) videoLink->sendFrame(frame, VideoWire::isKey(frame));
+    if (frame.isEmpty()) return;
+    bool sent = videoLink->sendFrame(frame, VideoWire::isKey(frame));
+    if (!sent) encoder.forceKey();  // the link waits for one
+    if (int r = rate.frame(!sent, clock.elapsed())) encoder.setBitrate(r);
 }
 
 void Engine::farFrame(const QByteArray &frame) {
@@ -1205,7 +1304,19 @@ void Engine::farFrame(const QByteArray &frame) {
     }
 }
 
+void Engine::logVideo() {
+    if (!videoLink) return;
+    qCInfo(lcCall).noquote() << QString("video: sent %1 frames, dropped %2, received %3, "
+                                        "bitrate down to %4 kbit/s, last %5 kbit/s")
+                                    .arg(videoLink->framesSent())
+                                    .arg(videoLink->framesDropped())
+                                    .arg(videoLink->framesReceived())
+                                    .arg(rate.low() / 1000)
+                                    .arg(rate.rate() / 1000);
+}
+
 void Engine::resetVideo() {
+    logVideo();
     delete videoLink;
     videoLink = nullptr;
     if (cameraIsOn) cameraSource.stop();
@@ -1228,22 +1339,33 @@ void Engine::endIf(const QString &id, const QString &reason, bool notify) {
 }
 
 void Engine::finish(const QString &reason, bool notify) {
+    waitingCall = nullptr;
     if (!active()) return;
-    QString id = callId, oldState = currentState;
+    QString id = callId;
+    CallState oldState = currentState;
     Peer old = peer;
     // The call history, as the Android app keeps it; an announcement sent is one entry for all,
     // named after its kiosk only when it went to one.
-    bool sentAnnouncement = oldState == "broadcasting" && isOutgoing;
+    bool sentAnnouncement = oldState == CallState::Broadcasting && isOutgoing;
     bool toAll = sentAnnouncement && announcementTitle == tr("Announcement");
     // A call that stopped ringing without being taken here is missed, also when the kiosk gave up
     // first, as in the Android app.
-    bool missed = oldState == "ringing" && !isOutgoing && (!notify || reason == tr("Missed call"));
+    bool missed =
+        oldState == CallState::Ringing && !isOutgoing && (!notify || reason == tr("Missed call"));
     qCInfo(lcCall).noquote() << QString("%1 %2 %3 ended after %4 s: %5")
                                     .arg(isBroadcast ? "announcement" : "call",
                                          isOutgoing ? "to" : "from",
                                          sentAnnouncement ? announcementTitle : who(old))
                                     .arg(connectedAt ? (now() - connectedAt) / 1000 : 0)
                                     .arg(missed ? tr("Missed call") : reason);
+    if (connectedAt && !isBroadcast)
+        qCInfo(lcCall).noquote()
+            << QString("audio: received %1 frames, dropped %2, playback gaps %3, sent %4")
+                   .arg(audioReceived)
+                   .arg(audio.dropped())
+                   .arg(audio.gaps())
+                   .arg(audioSent);
+    audioSent = audioReceived = 0;
     config.addHistory({
         {"id", sentAnnouncement ? QString() : old.id},
         {"name", toAll ? QString() : sentAnnouncement ? announcementTitle
@@ -1258,7 +1380,7 @@ void Engine::finish(const QString &reason, bool notify) {
     });
     emit historyChanged();
     if (missed) emit missedCall(peerName());
-    if (oldState == "broadcasting") {
+    if (oldState == CallState::Broadcasting) {
         for (auto it = announcementPeers.cbegin(); it != announcementPeers.cend(); ++it)
             if (notify) post(it.value(), "/api/intercom/call/" + id, {{"action", "hangup"}}, id);
         for (const auto &l : std::as_const(announcementLinks)) {
@@ -1272,7 +1394,7 @@ void Engine::finish(const QString &reason, bool notify) {
         announcementPeers.clear();
     }
     QPointer<QWebSocket> oldLink = link;
-    currentState = "idle";
+    currentState = CallState::Idle;
     callId.clear();
     link = nullptr;
     peer = Peer();
@@ -1284,6 +1406,8 @@ void Engine::finish(const QString &reason, bool notify) {
     timeout.stop();
     audio.stop();
     resetVideo();
+    // After a call through the relay, how the tunnel fares now.
+    if (relay && old.viaRelay) relay->measure();
     if (oldLink) {
         oldLink->disconnect(this);
         if (notify) oldLink->sendTextMessage(text({{"type", "end"}}));
@@ -1291,9 +1415,9 @@ void Engine::finish(const QString &reason, bool notify) {
         oldLink->deleteLater();
     }
     if (notify && !old.id.isEmpty()) {
-        QString action = oldState == "ringing"
+        QString action = oldState == CallState::Ringing
                              ? (reason == tr("Missed call") ? "missed" : "decline")
-                         : oldState == "calling" ? "cancel"
+                         : oldState == CallState::Calling ? "cancel"
                                                  : "hangup";
         post(old, "/api/intercom/call/" + id, {{"action", action}}, id);
     }
@@ -1327,8 +1451,8 @@ void Engine::restartRelay() {
         // Queued: the relay changes state while the list is being checked.
         connect(relay.get(), &Relay::changed, this, &Engine::relayChanged, Qt::QueuedConnection);
         connect(relay.get(), &Relay::networkChanged, this, [this] {
-            for (auto it = peers.cbegin(); it != peers.cend(); ++it)
-                if (it->viaRelay) checkDirect(it.key());
+            for (const Peer &p : std::as_const(peers))
+                if (p.viaRelay) checkDirect(p.key);
         });
         if (!relay->start()) relay.reset();
     }
@@ -1346,62 +1470,71 @@ void Engine::gatewayFound(const QString &slug) {
 void Engine::relayChanged() {
     relayNet.setProxy(relay ? relay->proxy() : QNetworkProxy(QNetworkProxy::NoProxy));
     relayNet.clearConnectionCache();
-    syncRelayPeers();
+    // The gateway's list stays while the tunnel is down or paused: its kiosks show as unreachable
+    // rather than gone, until the relay is switched off.
+    if (!relay) {
+        kiosks.setRelay({});
+    } else if (relay->state() == Relay::State::Connected) {
+        QList<Sighting> list;
+        for (const QJsonValue &v : relay->kiosks()) {
+            QJsonObject k = v.toObject();
+            if (k.value("address").toString().isEmpty()) continue;
+            list << Sighting{k.value("id").toString(), k.value("name").toString(),
+                             {k.value("address").toString(), k.value("port").toInt(2324),
+                              k.value("tls").toBool()}};
+        }
+        kiosks.setRelay(list);
+    }
+    reconcile();
+    // A new tunnel: kiosks on the relay, or not reached at all, are checked on it, the latter on
+    // the relay first, as their direct path just failed.
+    if (relay && relay->port() > 0) {
+        for (Peer &p : peers) {
+            if (!p.ready && !p.viaRelay && !p.relayed.isNull()) p.moveTo(p.relayed);
+            if (!p.viaRelay) continue;
+            p.checked = 0;  // at once, also right after a check on the direct path
+            probe(p.key);
+        }
+        // A call that waits for the tunnel goes out now.
+        if (waitingCall && currentState == CallState::Calling) {
+            qCInfo(lcCall) << "relay connected";
+            sendWaitingCall();
+        }
+    }
     updateRelayMode();
     emit changed();
     resumeThroughRelay();
 }
 
-void Engine::syncRelayPeers() {
-    QSet<QString> keep;
-    const QJsonArray kiosks = relay ? relay->kiosks() : QJsonArray();
-    for (const QJsonValue &v : kiosks) {
-        QJsonObject k = v.toObject();
-        if (k.value("address").toString().isEmpty()) continue;
-        Peer p(k.value("address").toString(), k.value("port").toInt(2324), k.value("tls").toBool());
-        p.id = k.value("id").toString();
-        p.name = k.value("name").toString();
-        p.viaRelay = true;
-        p.seen = now();
-        QString key = p.addressKey();
-        keep.insert(key);
-        auto old = peers.find(key);
-        // A kiosk that answers directly stays direct.
-        if (old != peers.end() && (old->viaRelay || old->ready)) continue;
-        if (old != peers.end()) p.manual = old->manual;
-        peers.insert(key, p);
-        probe(key);
-    }
-    for (auto it = peers.begin(); it != peers.end();) {
-        if (it->viaRelay && !keep.contains(it.key())) {
-            qCInfo(lcKiosks).noquote() << "gone with the relay:" << who(*it);
-            loggedStates.remove(it.key());
-            it = peers.erase(it);
-        } else {
-            ++it;
-        }
-    }
-}
+
 
 void Engine::checkDirect(const QString &key) {
     const Peer &p = peers[key];
-    QNetworkRequest request(QUrl(p.base(true) + "/api/intercom/identity"));
+    if (p.direct.isNull() || Discovery::localIp().isEmpty()) return;
+    Endpoint at = p.direct;
+    QNetworkRequest request(QUrl(Peer(at.host, at.port, at.tls).base(true) + "/api/intercom/identity"));
     request.setTransferTimeout(Relay::SETTLE_MS - 500);
-    if (p.adminTls) request.setSslConfiguration(Tls::client());
+    if (at.tls) request.setSslConfiguration(Tls::client());
     QNetworkReply *reply = net.get(request);
-    if (p.adminTls) Tls::guard(reply, config.pin(p.host, p.adminPort));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, key, id = p.id] {
+    if (at.tls) Tls::guard(reply, config.pin(at.host, at.port));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, key, at, id = p.id] {
         reply->deleteLater();
         auto it = peers.find(key);
-        if (it == peers.end() || !it->viaRelay || reply->error() != QNetworkReply::NoError ||
-            id.isEmpty() || parse(replyBody(reply)).value("id").toString() != id)
+        if (it == peers.end() || !it->viaRelay || it->direct != at ||
+            reply->error() != QNetworkReply::NoError || id.isEmpty() ||
+            parse(replyBody(reply)).value("id").toString() != id)
             return;
         // Home again: the kiosk stays in the list as it was, now reached directly, and the
         // relay pauses before it reconnects. The answer counts as its check: kiosks answer one
         // identity request a second from an address, and a check right after would be refused.
         qCInfo(lcKiosks).noquote() << who(*it) << "answers directly";
-        it->viaRelay = false;
-        it->checked = it->seen = now();
+        kiosks.direct(at, true, now(), STALE_MS);
+        int intercomPort = it->port;
+        bool intercomTls = it->tls;
+        it->use(at);
+        it->port = intercomPort;
+        it->tls = intercomTls;
+        it->checked = now();
         updateRelayMode();
         emit changed();
     });

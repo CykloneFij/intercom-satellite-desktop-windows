@@ -17,8 +17,11 @@
 #include <memory>
 
 #include "Audio.h"
+#include "CallState.h"
 #include "Camera.h"
 #include "Config.h"
+#include "G722.h"
+#include "KioskList.h"
 #include "Peer.h"
 #include "Relay.h"
 #include "VideoCodec.h"
@@ -40,7 +43,7 @@ class Engine : public QObject {
     Q_OBJECT
 public:
     static constexpr int MAX_ANNOUNCEMENT_TARGETS = 32;
-    /** A found device that hasn't answered for this long is dropped; mDNS brings it back. */
+    /** An mDNS address silent for this long leaves that source (KioskList::direct). */
     static constexpr qint64 STALE_MS = 120000;
     /** How long a kiosk that answered 429 is given before its check comes again. */
     static constexpr int BUSY_RETRY_MS = 1200;
@@ -61,14 +64,15 @@ public:
     // ---- kiosks
     QList<Peer> peerList() const;
     bool add(const QString &address, QString *error);
-    void remove(const QString &addressKey);
+    /** Removes a kiosk added by hand, by its Peer::key. */
+    void remove(const QString &key);
     void refresh();
     QString display(const Peer &p) const;
     /** Accepts the certificate the kiosk showed, as its Peer::candidatePin. */
-    void trust(const QString &addressKey);
+    void trust(const QString &key);
 
     // ---- calls
-    void call(const QString &addressKey, bool withCamera);
+    void call(const QString &key, bool withCamera);
     /** To the kiosks with these ids, or to every reachable one when the list is empty. */
     void announce(const QStringList &ids = {});
     void answer(bool withCamera);
@@ -80,8 +84,8 @@ public:
     /** Accepts the certificate of the kiosk calling here. */
     void trustCaller();
 
-    QString state() const { return currentState; }
-    bool active() const { return currentState != "idle"; }
+    CallState state() const { return currentState; }
+    bool active() const { return currentState != CallState::Idle; }
     /** How long after the end of a call what waited for it follows: the hangup goes first. */
     static constexpr int AFTER_CALL_MS = 2000;
     bool outgoing() const { return isOutgoing; }
@@ -120,6 +124,11 @@ signals:
     void selfPicture(const QImage &image);
 
 private:
+    /** Sends the call's invitation; other says it already goes the kiosk's other path. */
+    void invite(const Peer &target, const QJsonObject &body, bool camera, bool other);
+    /** The invitation that waits for the relay's tunnel, sent when it is up. */
+    std::function<void()> waitingCall;
+    void sendWaitingCall();
     using Reply = std::function<void(const QJsonObject &reply, const QString &error)>;
 
     /** The servers for calls and the identity; false with the reason when they don't start. */
@@ -128,8 +137,15 @@ private:
     /** Where calls reach this app: the port after the plain one when encrypted. */
     int endpointPort() const;
     void found(const QString &host, int port, bool tls, const QString &id, const QString &name);
-    void probe(const QString &key);
-    void fetchIdentity(const QString &key, bool again = false);
+    /** Checks the kiosk on its path, then on the other; second is the try on the other. */
+    void probe(const QString &key, bool second = false);
+    void fetchIdentity(const QString &key, bool again = false, bool second = false);
+    /** The check on the path in use failed: the other path, or unreachable. */
+    void failed(const QString &key, const QString &problem, bool second);
+    /** Whether a path can be tried now. */
+    bool usable(const Endpoint &at) const;
+    /** Computes the list from its sources; new kiosks are checked. */
+    void reconcile();
     void settle(const QString &key, Peer::Status status, const QString &problem = {});
     /** Whether the certificate shown at port is the confirmed one; else asks to confirm it. */
     bool confirmed(Peer &p, int port, const QString &shown, const QString &error);
@@ -142,8 +158,6 @@ private:
     /** The gateway announced itself with its app slug; a new one is kept and used. */
     void gatewayFound(const QString &slug);
     void relayChanged();
-    /** Puts the gateway's kiosks into the list while the tunnel is up, and takes them out after. */
-    void syncRelayPeers();
     /** Asks a kiosk reached through the relay directly, as after a change of network. */
     void checkDirect(const QString &key);
     /** At home, with a kiosk answering directly, the tunnel pauses; away, it comes back. */
@@ -194,6 +208,8 @@ private:
     void attachVideo(const QString &id, QWebSocket *socket);
     void connectVideo(const Peer &p, const QString &id);
     void setVideoLink(QWebSocket *socket);
+    /** What the video socket sent, dropped and received, for the log. */
+    void logVideo();
     void picture(const QImage &image);
     void farFrame(const QByteArray &frame);
     void resetVideo();
@@ -212,20 +228,26 @@ private:
     Audio audio;
     Camera cameraSource;
     VideoEncoder encoder;
+    /** The bitrate the encoder sends at, fitted to what the link carries. */
+    VideoRate rate;
     VideoDecoder decoder;
     std::unique_ptr<HttpServer> server, secureServer;
     std::unique_ptr<Discovery> discovery;
     QString mdnsProblem;
     bool running = false;
 
-    QMap<QString, Peer> peers;  // by address
+    /** The sources of the list, and the list computed from them, by Peer::key. */
+    KioskList kiosks{[this] { return config.id(); }};
+    QHash<QString, Peer> peers;
     quint64 probes = 0;          // numbers each check, see Peer::probe
-    QHash<QString, QString> loggedStates;  // each kiosk's state as last logged, by address
+    int refreshes = 0;           // regular checks so far
+    QHash<QString, QString> loggedStates;  // each kiosk's state as last logged, by key
     QTimer refreshTimer, pingTimer, timeout;
     QTimer resumeRetry; // the next try of resume, stopped when one goes out sooner
     QString timeoutCall, timeoutReason;
 
-    QString currentState = "idle", callId, detailText, announcementTitle;
+    CallState currentState = CallState::Idle;
+    QString callId, detailText, announcementTitle;
     Peer peer;
     bool isOutgoing = false, isBroadcast = false, isSending = false, isHandsFree = false;
     /** Whether the kiosk takes the call back after a change of network, and whether it is under way. */
@@ -236,6 +258,23 @@ private:
     qint64 lastPong = 0;
     qint64 startedAt = 0, connectedAt = 0;
     QPointer<QWebSocket> link;
+    /**
+     * Audio sockets whose voice goes as G.722, as the gateway offered or took it through the
+     * relay, with their codec's state.
+     */
+    struct Coded {
+        G722::Encoder encoder;
+        G722::Decoder decoder;
+    };
+    QHash<QWebSocket *, std::shared_ptr<Coded>> coded;
+    /** Notes whether the socket's handshake agreed on G.722. */
+    void agreeAudio(QWebSocket *socket);
+    /** Opens an audio socket, offering G.722. */
+    void openAudio(QWebSocket *ws, const QUrl &url);
+    /** A frame of PCM as the socket carries it. */
+    void sendAudioTo(QWebSocket *ws, const QByteArray &pcm);
+    /** Audio frames of the call sent and received, for the log at its end. */
+    int audioSent = 0, audioReceived = 0;
 
     QHash<QString, Peer> announcementPeers;               // by peer id
     QHash<QString, QPointer<QWebSocket>> announcementLinks;

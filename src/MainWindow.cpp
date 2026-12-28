@@ -23,6 +23,7 @@
 #include <QtMath>
 
 #include "CallView.h"
+#include "FullScreenView.h"
 #include "Discovery.h"
 #include "Engine.h"
 #include "HistoryDialog.h"
@@ -335,11 +336,11 @@ void MainWindow::startEngine() {
 }
 
 QString MainWindow::fingerprint() const {
-    QString f = engine ? engine->state() : "off";
+    QString f = engine ? QString::number(int(engine->state())) : "off";
     f += startProblem + QString::number(config.dnd()) + QString::number(config.video());
     if (engine)
         for (const Peer &p : engine->peerList())
-            f += "|" + p.addressKey() + p.id + p.name + QString::number(int(p.status)) +
+            f += "|" + p.key + p.id + p.name + QString::number(int(p.status)) +
                  QString::number(p.video) + QString::number(p.viaRelay) + p.candidatePin +
                  p.problem;
     return f;
@@ -350,13 +351,15 @@ void MainWindow::render() {
     pages->setCurrentWidget(calling ? static_cast<QWidget *>(callView) : home);
     if (calling) {
         const Peer &peer = engine->callPeer();
-        callView->setSymbol(engine->state() == "broadcasting" ? QStringLiteral("volume_up")
+        callView->setSymbol(engine->state() == CallState::Broadcasting ? QStringLiteral("volume_up")
                             : "room_" + (peer.id.isEmpty() ? QStringLiteral("home")
                                                            : config.roomIcon(peer.id)));
         callView->render();
         callView->setFocus();
+    } else {
+        callView->leaveFullScreen();
     }
-    if (engine && engine->state() == "ringing") ringer->start();
+    if (engine && engine->state() == CallState::Ringing) ringer->start();
     else ringer->stop();
     if (tray) tray->setToolTip(windowTitle() + (calling ? " – " + engine->peerName() : QString()));
 
@@ -406,7 +409,7 @@ void MainWindow::render() {
         for (const Peer &p : engine->peerList()) {
             if (!p.ready) continue;
             if (options.call == p.host || options.call == p.addressKey() || options.call == p.name) {
-                QString key = p.addressKey();
+                QString key = p.key;
                 options.call.clear();
                 QTimer::singleShot(0, this, [this, key] {
                     if (engine) engine->call(key, options.video);
@@ -452,7 +455,7 @@ void MainWindow::renderKiosks() {
         more->setToolTip(tr("More"));
         more->setPopupMode(QToolButton::InstantPopup);
         auto *menu = new QMenu(more);
-        QString id = p.id, key = p.addressKey();
+        QString id = p.id, key = p.key;
         QAction *announceOne = menu->addAction(tr("Announcement"), this, [this, id] {
             if (engine) engine->announce({id});
         });
@@ -494,7 +497,7 @@ void MainWindow::renderKiosks() {
             trust->setObjectName("tonal");
             Peer shown = p;
             connect(trust, &QPushButton::clicked, this, [this, shown] {
-                if (engine && confirmCertificate(shown)) engine->trust(shown.addressKey());
+                if (engine && confirmCertificate(shown)) engine->trust(shown.key);
             });
             row->addWidget(trust);
         } else if (!p.ready) {
@@ -537,14 +540,14 @@ void MainWindow::renderKiosks() {
 
 void MainWindow::renderTray() {
     if (!tray) return;
-    QString state = engine ? engine->state() : QString();
-    bool ringing = state == "ringing";
+    CallState state = engine ? engine->state() : CallState::Idle;
+    bool ringing = state == CallState::Ringing;
     bool calling = engine && engine->active();
     trayAnswer->setVisible(ringing);
     trayDecline->setVisible(ringing);
     trayEnd->setVisible(calling && !ringing);
     trayCallSeparator->setVisible(calling);
-    trayEnd->setText(state == "broadcasting" ? tr("End announcement") : tr("End"));
+    trayEnd->setText(state == CallState::Broadcasting ? tr("End announcement") : tr("End"));
     trayAnnounce->setEnabled(announce->isEnabled());
     trayDnd->setEnabled(engine != nullptr);
     // Repainted only when it changes, as each change goes to the tray host.
@@ -733,6 +736,17 @@ void MainWindow::changeEvent(QEvent *event) {
     // Minimized, it goes to the tray, off the taskbar; the tray icon brings it back.
     if (event->type() == QEvent::WindowStateChange && isMinimized() && tray) {
         QTimer::singleShot(0, this, &QWidget::hide);
+        return;
+    }
+    // Desktops like Lubuntu keep F11 for themselves and put the window in full screen: in a call
+    // with a picture, that is the call's full screen instead.
+    if (event->type() == QEvent::WindowStateChange && isFullScreen() && engine &&
+        pages->currentWidget() == callView && FullScreenView::possible(engine.get())) {
+        Qt::WindowStates before = static_cast<QWindowStateChangeEvent *>(event)->oldState();
+        QTimer::singleShot(0, this, [this, before] {
+            setWindowState(before & ~Qt::WindowFullScreen);
+            callView->enterFullScreen();
+        });
         return;
     }
     // A light or dark theme: icons and status badges take the new colors. Once Qt has told every

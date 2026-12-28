@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(intercom-satellite VERSION 1.2.0 LANGUAGES CXX)
+project(intercom-satellite VERSION 1.2.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,8 @@ qt_add_executable(intercom-satellite
     src/main.cpp
     src/Wire.h src/Wire.cpp
     src/Peer.h
+    src/CallState.h
+    src/KioskList.h src/KioskList.cpp
     src/Config.h src/Config.cpp
     src/HttpServer.h src/HttpServer.cpp
     src/Tls.h src/Tls.cpp
@@ -25,13 +27,16 @@ qt_add_executable(intercom-satellite
     src/Log.h src/Log.cpp
     src/Relay.h src/Relay.cpp
     src/Audio.h src/Audio.cpp
+    src/G722.h src/G722.cpp
     src/VideoCodec.h src/VideoCodec.cpp
     src/Camera.h src/Camera.cpp
     src/VideoLink.h src/VideoLink.cpp
+    src/VideoRate.h
     src/Engine.h src/Engine.cpp
     src/Ringer.h src/Ringer.cpp
     src/MainWindow.h src/MainWindow.cpp
     src/CallView.h src/CallView.cpp
+    src/FullScreenView.h src/FullScreenView.cpp
     src/SettingsDialog.h src/SettingsDialog.cpp
     src/HistoryDialog.h src/HistoryDialog.cpp
     src/Icons.h src/Icons.cpp
@@ -89,12 +94,21 @@ add_test(NAME wire COMMAND wire-test)
 qt_add_executable(relay-test tests/relay_test.cpp src/Relay.cpp src/Relay.h src/Log.cpp src/Log.h)
 target_link_libraries(relay-test PRIVATE Qt6::Core Qt6::Network Qt6::WebSockets Qt6::Test)
 add_test(NAME relay COMMAND relay-test)
+qt_add_executable(g722-test tests/g722_test.cpp src/G722.cpp src/G722.h)
+target_link_libraries(g722-test PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME g722 COMMAND g722-test)
+qt_add_executable(video-rate-test tests/video_rate_test.cpp src/VideoRate.h)
+target_link_libraries(video-rate-test PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME video-rate COMMAND video-rate-test)
+qt_add_executable(kiosk-list-test tests/kiosk_list_test.cpp src/KioskList.cpp src/KioskList.h src/Peer.h)
+target_link_libraries(kiosk-list-test PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME kiosk-list COMMAND kiosk-list-test)
 
 if(WIN32)
     # Windows has no rpath, so the tests need the Qt binaries of this build in their path. Naming it
     # also keeps out other Qt versions: programs like HeadsetControl and KDE Connect ship their own
     # Qt6*.dll in directories that are on PATH. A packaged app is not affected by those, because
     # Windows loads the copy beside the executable first.
-    set_tests_properties(wire relay PROPERTIES
+    set_tests_properties(wire relay g722 video-rate kiosk-list PROPERTIES
         ENVIRONMENT "PATH=$<TARGET_FILE_DIR:Qt6::Core>;$ENV{PATH}")
 endif()

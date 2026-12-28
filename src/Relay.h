@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QTcpServer>
+#include <QElapsedTimer>
 #include <QTimer>
 
 #include <functional>
@@ -37,10 +38,31 @@ class Relay : public QObject {
 public:
     static constexpr quint8 OPEN = 1, DATA = 2, CLOSE = 3, OPENED = 4, ACK = 5;
     /**
-     * An ack goes out after this many bytes of a stream at the latest; bytes not yet acknowledged
-     * are kept up to RETAIN for resending.
+     * An ack goes out after this many bytes of a stream at the latest, and each ACK_MS for what
+     * came since; bytes not yet acknowledged are kept up to RETAIN for resending.
      */
-    static constexpr qint64 ACK_EVERY = 64 * 1024, RETAIN = 8 << 20;
+    static constexpr qint64 ACK_EVERY = 4 * 1024, RETAIN = 8 << 20;
+    static constexpr int ACK_MS = 1000;
+    /**
+     * A video socket's data waits while more than this many bytes sent are not yet acknowledged,
+     * so the voice goes first: the tunnel is one TCP connection, and behind video in the network's
+     * buffers the voice would come late and choppy.
+     */
+    static constexpr qint64 BACKLOG = 24 * 1024;
+    /**
+     * Streams' data goes to the tunnel's socket while it holds less than this; the rest waits in
+     * order, so acks and control frames, which go at once, never wait behind a stream's data.
+     */
+    static constexpr qint64 SOCKET_MAX = 16 * 1024;
+    /**
+     * Data sent and not acknowledged for this long means the tunnel stands still, as a mobile
+     * network does at times while its connection seems to stand: the gateway acknowledges once a
+     * second, so a new tunnel takes over the streams at once rather than after a ping went
+     * unanswered.
+     */
+    static constexpr qint64 STALL_MS = 5000;
+    /** How long a gateway that closes the tunnel before its welcome gets tries every 5 seconds. */
+    static constexpr qint64 RESTART_MS = 120000;
     /** How long a broken tunnel's streams wait for the next one; the gateway waits 30 seconds. */
     static constexpr int RESUME_MS = 25000;
     /** How long Home Assistant and the gateway get for each answer. */
@@ -135,6 +157,8 @@ public:
     void ping();
     /** How long the answers to a ping may take; shorter in tests. */
     int pongWaitMs = WAIT_MS;
+    /** After a call through the relay: three pings through the tunnel, their times to the log. */
+    void measure();
 
     State state() const { return currentState; }
     Problem problem() const { return currentProblem; }
@@ -166,7 +190,12 @@ private:
         /** Data sent and not yet acknowledged, from byte keepFrom on. */
         QList<QByteArray> keep;
         quint64 keepFrom = 0;
+        /** A video socket, as its request says; the first bytes each way were looked at. */
+        bool video = false, seenIn = false, seenOut = false;
     };
+
+    /** Notes a video socket from the first bytes one way, the request that opens it. */
+    static void look(Stream *s, bool &seen, const QByteArray &bytes);
 
     void set(State s, Problem p, const QString &detail);
     void connectNow();
@@ -215,7 +244,9 @@ private:
     int nextCommand = 0;
     int infoId = 0, sessionId = 0, validateId = 0;
     QString ingressPath, session;
-    QTimer waitTimer, validateTimer, retryTimer, pingTimer, pongTimer, settleTimer;
+    QTimer waitTimer, validateTimer, retryTimer, pingTimer, pongTimer, settleTimer, ackTimer;
+    /** Since when the gateway closes the tunnel before its welcome, as while it restarts. */
+    qint64 restartSince = 0;
     QString settleWhy;
     qint64 settleAt = 0, heldAt = 0, upAt = 0; // when the network changed, when the tunnel came up
     /** A change of network held back during a call, empty for none. */
@@ -224,6 +255,13 @@ private:
     bool haPongDue = false, tunnelPongDue = false, haPongs = false;
     /** When the last ping went out, by the wall clock, which also runs during standby. */
     qint64 lastPing = 0;
+    /** When this try to connect began, for the log. */
+    QElapsedTimer connecting;
+    QString took() const { return QString("after %1 ms").arg(connecting.elapsed()); }
+    /** The pings measure() still sends, the times so far and since when the one out waits. */
+    int measuring = 0;
+    QStringList measured;
+    QElapsedTimer measureClock;
 
     int tunnelPort = 0;
     QJsonArray kioskList;
@@ -234,6 +272,13 @@ private:
     qint64 lostAt = 0;
     /** Sent bytes kept for resending, all streams. */
     qint64 retained = 0;
+    /** Since when kept bytes wait for an ack that frees any, by the wall clock. */
+    qint64 ackWaitSince = 0;
+    /** Data and close frames waiting for room in the tunnel's socket, in order; data is also kept
+     * for resending. */
+    QList<QByteArray> dataQueue;
+    /** Hands queued data frames to the socket while it has room. */
+    void drain();
     QTimer lostTimer;
     quint32 lastId = 0xffffffff;  // the last odd id this side gave out
 

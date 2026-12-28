@@ -36,6 +36,7 @@ The kiosks in the screenshots are simulated, and the kitchen is a drawing.
 - Incoming calls ring and bring up the window. Closing or minimizing the window keeps the Desktop App running in the system tray. The tray menu answers and ends calls, starts an announcement and turns Do not disturb on or off. Starting the Desktop App again brings up its window instead of a second copy.
 - Push to talk (with the button or by holding Space) or an open microphone, set in **Settings**.
 - Video in both directions, from a camera through Qt Multimedia or from a test pattern. Video is H.264 through FFmpeg.
+- A video call in full screen, with **Full screen**, F11 or a double click on the picture, and the call's controls along the bottom.
 - Calls away from home through your own Home Assistant, with the [Intercom Gateway for Kiosk Satellite](https://github.com/meiser79/intercom-gateway) app.
 - Encrypted calls (TLS), like Kiosk Satellite's "Encrypt communications", with each kiosk's certificate confirmed once by its fingerprint.
 - Do not disturb and the option to refuse announcements.
@@ -94,7 +95,7 @@ The status below the fields shows what the connection is doing:
 | Home Assistant cannot be reached. | Check the address and the internet connection. |
 | The secure connection to Home Assistant failed. | The certificate of Home Assistant's address is not trusted by this computer. |
 
-No port needs to be opened for this: the app connects out to Home Assistant, and the kiosks' calls come back through that connection. If it drops every minute, the reverse proxy in front of Home Assistant closes quiet connections: set `proxy_read_timeout 600s;` in NGINX. The token is stored in the settings file, which only you can read.
+No port needs to be opened for this: the app connects out to Home Assistant, and the kiosks' calls come back through that connection. If it drops every minute, the reverse proxy in front of Home Assistant closes quiet connections; how to raise its timeouts is described in the gateway's [Reverse proxy: idle timeouts](https://github.com/meiser79/intercom-gateway/blob/main/docs/Relay.md#reverse-proxy-idle-timeouts). The token is stored in the settings file, which only you can read.
 
 A call carries on when the computer changes network or its connection drops for a moment: it shows *Reconnecting …* and comes back directly or through Home Assistant, within 30 seconds. This needs Kiosk Satellite 2026.12.5 or later on the kiosk.
 

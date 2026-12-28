@@ -6,11 +6,14 @@
         <file>icons/call.svg</file>
         <file>icons/call_end.svg</file>
         <file>icons/github.svg</file>
+        <file>icons/fullscreen.svg</file>
+        <file>icons/fullscreen_exit.svg</file>
         <file>icons/history.svg</file>
         <file>icons/info.svg</file>
         <file>icons/toggle_off.svg</file>
         <file>icons/toggle_on.svg</file>
         <file>icons/mic.svg</file>
+        <file>icons/mic_off.svg</file>
         <file>icons/north_east.svg</file>
         <file>icons/person.svg</file>
         <file>icons/south_west.svg</file>

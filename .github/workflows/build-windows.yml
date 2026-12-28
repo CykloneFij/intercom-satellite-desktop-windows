@@ -57,10 +57,16 @@ jobs:
         run: |
           python -m py_compile tools\kiosk-sim\kiosk_sim.py
           . packaging\windows\vcvars.ps1
+          # pwsh does not stop at a failing program on its own: the package step ran on after a failed
+          # ctest and the job reported success. Each step checks for itself now.
           cmake --preset windows-ninja
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build --preset windows-ninja
-          ctest --preset windows-ninja
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --preset windows-ninja --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           powershell -File packaging\windows\package.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Keep the packages
         uses: actions/upload-artifact@v7

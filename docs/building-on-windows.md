@@ -297,6 +297,14 @@ waited for the second tunnel to appear and then read the hello it sends, but the
 after the connection is taken, so on Windows the read could still see the first tunnel's hello. It waits
 for the hello now.
 
+One test is flaky on the Windows runner: `relay` failed twice in seven runs on 28 Dec 2026, each time
+after the suite's usual 68 to 70 seconds and without printing any test output — `--output-on-failure`
+was on, so the process died before flushing what it had written: a crash near the end of the suite,
+not a failed comparison. It passes on the same commit at other times, and upstream runs these tests
+only on Ubuntu, where they pass. The workflow dumps the Windows Application log when a job fails; its
+crash events (IDs 1000 and 1001) name the faulting module, the exception code and the offset, which is
+where to look when it strikes again.
+
 `src/VideoCodec.cpp`, `src/Log.cpp` and `src/Discovery.cpp` are the changes made for using the app: the
 encoder options only x264 understands, the log file a Windows app without a console window needs, and the
 address the window shows for this computer.

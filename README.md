@@ -6,14 +6,26 @@ The Desktop App is an independent companion and not affiliated with Kiosk Satell
 
 This repository is the **Windows port** of [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop): the same app, built with the Microsoft compiler and vcpkg, and released as an installer and a portable zip. The changes in `src/` are guarded with `Q_OS_WIN` and `if(WIN32)`, so the Linux code and the upstream layout stay as they are and merges from upstream stay clean. What is built, how, and what Windows does differently is written up in [docs/building-on-windows.md](docs/building-on-windows.md).
 
-## Download for Windows
+## Install
 
-[Releases](https://github.com/CykloneFij/intercom-satellite-desktop-windows/releases) — the release tagged `v1.2.0` — carries the two Windows packages for 64-bit Windows 10 and 11:
+The [Releases](https://github.com/CykloneFij/intercom-satellite-desktop-windows/releases) page carries, for every release, a package for each system, built from these sources. The file names are for the newest release, `v1.2.3`; the version in them changes with each one.
 
-- **The installer** — `intercom-satellite-1.2.0-windows-x64-installer.exe`. It puts the app in `C:\Program Files\Intercom Satellite` and asks Windows for the right to do so, or installs for your user alone with `/CURRENTUSER`. It offers a desktop icon, starting at logon, and the firewall rules; uninstalling takes its own rules with it and leaves your settings where they are.
-- **The portable zip** — `intercom-satellite-1.2.0-windows-x64-portable.zip`. Extract it anywhere and start `intercom-satellite.exe`: it carries its own Qt, FFmpeg and OpenSSL, so nothing is installed. The `firewall.ps1` beside it opens the ports once, from a PowerShell started as an administrator.
+- **Windows**, 64-bit 10 and 11:
+  - **The installer** — `intercom-satellite-1.2.3-windows-x64-installer.exe`. It puts the app in `C:\Program Files\Intercom Satellite` and asks Windows for the right to do so, or installs for your user alone with `/CURRENTUSER`. It offers a desktop icon, starting at logon, and the firewall rules; uninstalling takes its own rules with it and leaves your settings where they are.
+  - **The portable zip** — `intercom-satellite-1.2.3-windows-x64-portable.zip`. Extract it anywhere and start `intercom-satellite.exe`: it carries its own Qt, FFmpeg and OpenSSL, so nothing is installed. The `firewall.ps1` beside it opens the ports once, from a PowerShell started as an administrator.
+- **Ubuntu and Debian**: `intercom-satellite_1.2.3-1_amd64.deb`, here or at [upstream](https://github.com/meiser79/intercom-satellite-desktop) and its PPA. Install it with:
 
-Both are built from these sources on Windows with MSVC and vcpkg, by [Build for Windows](.github/workflows/build-windows.yml). For Linux, the packages are at [meiser79/intercom-satellite-desktop](https://github.com/meiser79/intercom-satellite-desktop) and its PPA.
+  ```sh
+  sudo apt install ./intercom-satellite_1.2.3-1_amd64.deb
+  ```
+
+- **Arch Linux**: `intercom-satellite-desktop-1.2.3-1-x86_64.pkg.tar.zst`, built here by [Build for Arch](.github/workflows/build-arch.yml) — upstream ships no Arch package. Install it with (leave out the `-debug` package beside it):
+
+  ```sh
+  sudo pacman -U ./intercom-satellite-desktop-1.2.3-1-x86_64.pkg.tar.zst
+  ```
+
+Other distributions: build from the sources, as below.
 
 ## Screenshots
 
@@ -63,7 +75,7 @@ Run the Desktop App with `build/intercom-satellite`. To install it with its menu
 2. Kiosks should show up by themselves. If none does, the network may be blocking mDNS: choose **Add kiosk** and enter the kiosk's address.
 3. The Desktop App listens for calls on port 2324. A firewall has to let in TCP 2324 and UDP 5353 (mDNS).
 
-Settings are stored in `~/.config/intercom-satellite/settings.conf`. Only you can read this file, because it holds the intercom key and the app's TLS key.
+Settings are stored in `~/.config/intercom-satellite/settings.conf` on Linux, and in `%LOCALAPPDATA%\intercom-satellite\settings.conf` on Windows. Only you can read this file, because it holds the intercom key and the app's TLS key.
 
 ## Encryption (TLS)
 

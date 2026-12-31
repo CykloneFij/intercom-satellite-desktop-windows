@@ -112,34 +112,6 @@ void Config::setCertificate(const QByteArray &certificate, const QByteArray &key
     protect();
 }
 
-namespace {
-QString pinGroup(const QString &host, int port) {
-    return "pins/" + host + ":" + QString::number(port);
-}
-}  // namespace
-
-QString Config::pin(const QString &host, int port) const {
-    return settings.value(pinGroup(host, port) + "/pin").toString();
-}
-
-void Config::setPin(const QString &host, int port, const QString &pin, const QString &id) {
-    if (!id.isEmpty()) {
-        settings.beginGroup("pins");
-        const QStringList addresses = settings.childGroups();
-        for (const QString &address : addresses)
-            if (address.left(address.lastIndexOf(':')) != host &&
-                settings.value(address + "/id").toString() == id)
-                settings.remove(address);
-        settings.endGroup();
-    }
-    QString group = pinGroup(host, port);
-    settings.setValue(group + "/pin", pin);
-    settings.setValue(group + "/id", id);
-    settings.setValue(group + "/seen", QDateTime::currentMSecsSinceEpoch());
-}
-
-void Config::pinUsed(const QString &host, int port) { touch(pinGroup(host, port)); }
-
 void Config::touch(const QString &group) {
     qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (now - settings.value(group + "/seen").toLongLong() > 3600 * 1000)
@@ -148,25 +120,16 @@ void Config::touch(const QString &group) {
 
 void Config::prune() {
     qint64 now = QDateTime::currentMSecsSinceEpoch();
-    for (const QString &section : {QStringLiteral("known"), QStringLiteral("pins")}) {
-        settings.beginGroup(section);
-        for (const QString &entry : settings.childGroups())
-            if (now - settings.value(entry + "/seen").toLongLong() > EXPIRY_MS)
-                settings.remove(entry);
-        settings.endGroup();
-    }
+    settings.beginGroup("known");
+    for (const QString &entry : settings.childGroups())
+        if (now - settings.value(entry + "/seen").toLongLong() > EXPIRY_MS)
+            settings.remove(entry);
+    settings.endGroup();
 }
 
 void Config::forget(const Peer &p) {
-    settings.remove(pinGroup(p.host, p.adminPort));
-    settings.remove(pinGroup(p.host, p.port));
     if (p.id.isEmpty()) return;
     settings.remove("known/" + p.id);
-    settings.beginGroup("pins");
-    const QStringList addresses = settings.childGroups();
-    for (const QString &address : addresses)
-        if (settings.value(address + "/id").toString() == p.id) settings.remove(address);
-    settings.endGroup();
 }
 
 QList<Peer> Config::manualPeers() const {

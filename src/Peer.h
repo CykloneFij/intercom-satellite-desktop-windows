@@ -19,17 +19,13 @@ struct Endpoint {
 
 /** A kiosk, or another Intercom Satellite, as this app knows it. */
 struct Peer {
-    enum class Status { Checking, Ready, Unreachable, Off, Dnd, KeyMismatch, TlsMismatch,
-                        ConfirmCert };
+    enum class Status { Checking, Ready, Unreachable, Off, Dnd, KeyMismatch, TlsMismatch };
 
     QString host;
     int adminPort = 2324;  // where it was found or added; its identity answers there
     int port = 2324;       // where its intercom answers, from the identity
     bool adminTls = false, tls = false;
     QString id, name, version;
-    /** A certificate seen at candidatePort that the user has yet to confirm. */
-    QString candidatePin;
-    int candidatePort = 0;
     /** Why the last check failed, for the user; empty when it didn't. */
     QString problem;
     Status status = Status::Checking;

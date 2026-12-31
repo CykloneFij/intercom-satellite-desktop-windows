@@ -68,8 +68,6 @@ public:
     void remove(const QString &key);
     void refresh();
     QString display(const Peer &p) const;
-    /** Accepts the certificate the kiosk showed, as its Peer::candidatePin. */
-    void trust(const QString &key);
 
     // ---- calls
     void call(const QString &key, bool withCamera);
@@ -81,8 +79,6 @@ public:
     void talk(bool on);
     void setHandsFree(bool on);
     bool camera(bool on);
-    /** Accepts the certificate of the kiosk calling here. */
-    void trustCaller();
 
     CallState state() const { return currentState; }
     bool active() const { return currentState != CallState::Idle; }
@@ -99,7 +95,7 @@ public:
     float level() const { return audio.level(); }
     /** The other side's name, or the announcement's title. */
     QString peerName() const;
-    /** The other side of the call: its candidatePin asks for the certificate to be confirmed. */
+    /** The other side of the call. */
     const Peer &callPeer() const { return peer; }
     QString detail() const { return detailText; }
     /** When the call connected, 0 before. */
@@ -147,8 +143,6 @@ private:
     /** Computes the list from its sources; new kiosks are checked. */
     void reconcile();
     void settle(const QString &key, Peer::Status status, const QString &problem = {});
-    /** Whether the certificate shown at port is the confirmed one; else asks to confirm it. */
-    bool confirmed(Peer &p, int port, const QString &shown, const QString &error);
     QWebSocket *socketTo(const Peer &p);
     /** The relay's proxy for a kiosk reached through it, else no proxy. */
     QNetworkProxy proxyFor(const Peer &p) const;

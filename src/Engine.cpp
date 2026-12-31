@@ -38,7 +38,6 @@ QString statusName(Peer::Status s) {
     case Peer::Status::Dnd: return "do not disturb";
     case Peer::Status::KeyMismatch: return "different intercom key";
     case Peer::Status::TlsMismatch: return "different TLS setting";
-    case Peer::Status::ConfirmCert: return "certificate to confirm";
     }
     return "unknown";
 }
@@ -333,15 +332,7 @@ void Engine::probe(const QString &key, bool second) {
         it->use(other);
         second = true;
     }
-    if (!it->adminTls) return fetchIdentity(key, false, second);
-    quint64 seq = it->probe = ++probes;
-    Tls::inspect(it->host, it->adminPort, this,
-                 [this, key, seq, second](const QString &shown, const QString &error) {
-        auto it = peers.find(key);
-        if (it == peers.end() || it->probe != seq) return;
-        if (confirmed(*it, it->adminPort, shown, error)) fetchIdentity(key, false, second);
-        else settle(key, it->status, it->problem);
-    }, proxyFor(*it));
+    fetchIdentity(key, false, second);
 }
 
 void Engine::failed(const QString &key, const QString &problem, bool second) {
@@ -369,7 +360,6 @@ void Engine::fetchIdentity(const QString &key, bool again, bool second) {
     request.setTransferTimeout(8000);
     if (target.adminTls) request.setSslConfiguration(Tls::client());
     QNetworkReply *reply = netFor(target).get(request);
-    if (target.adminTls) Tls::guard(reply, config.pin(target.host, target.adminPort));
     connect(reply, &QNetworkReply::finished, this, [this, reply, key, again, seq, second] {
         reply->deleteLater();
         auto current = peers.find(key);
@@ -418,13 +408,7 @@ void Engine::fetchIdentity(const QString &key, bool again, bool second) {
             return settle(listed, Peer::Status::KeyMismatch);
         if (p.tls != config.tls()) return settle(listed, Peer::Status::TlsMismatch);
         if (j.value("dnd").toBool()) return settle(listed, Peer::Status::Dnd);
-        if (!p.tls) return settle(listed, Peer::Status::Ready);
-        Tls::inspect(p.host, p.port, this, [this, listed, seq](const QString &shown, const QString &error) {
-            auto it = peers.find(listed);
-            if (it == peers.end() || it->probe != seq) return;
-            if (confirmed(*it, it->port, shown, error)) settle(listed, Peer::Status::Ready);
-            else settle(listed, it->status, it->problem);
-        }, proxyFor(p));
+        settle(listed, Peer::Status::Ready);
     });
 }
 
@@ -446,51 +430,10 @@ void Engine::settle(const QString &key, Peer::Status status, const QString &prob
     emit changed();
 }
 
-bool Engine::confirmed(Peer &p, int port, const QString &shown, const QString &error) {
-    if (shown.isEmpty()) {
-        p.status = Peer::Status::Unreachable;
-        p.problem = tr("TLS at port %1: %2").arg(port).arg(error);
-        p.ready = false;
-        return false;
-    }
-    p.problem.clear();
-    if (shown != config.pin(p.host, port)) {
-        p.candidatePin = shown;
-        p.candidatePort = port;
-        p.status = Peer::Status::ConfirmCert;
-        p.ready = false;
-        return false;
-    }
-    p.candidatePin.clear();
-    config.pinUsed(p.host, port);
-    return true;
-}
-
-void Engine::trust(const QString &key) {
-    auto it = peers.find(key);
-    if (it == peers.end() || it->candidatePin.isEmpty()) return;
-    config.setPin(it->host, it->candidatePort, it->candidatePin, it->id);
-    it->candidatePin.clear();
-    it->checked = 0;
-    net.clearConnectionCache();
-    relayNet.clearConnectionCache();
-    probe(key);
-}
-
-void Engine::trustCaller() {
-    if (peer.candidatePin.isEmpty()) return;
-    config.setPin(peer.host, peer.candidatePort, peer.candidatePin, peer.id);
-    peer.candidatePin.clear();
-    detailText.clear();
-    net.clearConnectionCache();
-    relayNet.clearConnectionCache();
-    emit changed();
-}
-
 QWebSocket *Engine::socketTo(const Peer &p) {
     auto *ws = new QWebSocket(QString(), QWebSocketProtocol::VersionLatest, this);
     if (p.viaRelay) ws->setProxy(proxyFor(p));
-    if (p.tls) Tls::guard(ws, config.pin(p.host, p.port));
+    if (p.tls) ws->setSslConfiguration(Tls::client());
     return ws;
 }
 
@@ -521,7 +464,6 @@ void Engine::post(const Peer &p, const QString &path, const QJsonObject &body, c
     request.setTransferTimeout(10000);
     QNetworkReply *reply =
         netFor(p).post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    if (p.tls) Tls::guard(reply, config.pin(p.host, p.port));
     connect(reply, &QNetworkReply::finished, this, [reply, done] {
         reply->deleteLater();
         int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -813,13 +755,6 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
         currentState = CallState::Ringing;
         arm(45000, tr("Missed call"));
         emit incomingCall(peerName(), farIsOn);
-        if (caller.tls)
-            Tls::inspect(caller.host, caller.port, this,
-                         [this, id](const QString &shown, const QString &error) {
-                if (id != callId || currentState != CallState::Ringing) return;
-                confirmed(peer, peer.port, shown, error);
-                emit changed();
-            }, proxyFor(caller));
     }
     emit changed();
     return {{"status", isBroadcast ? "listening" : "ringing"},
@@ -829,11 +764,6 @@ QJsonObject Engine::incoming(const QJsonObject &body, const QString &token, cons
 
 void Engine::answer(bool withCamera) {
     if (currentState != CallState::Ringing) return;
-    if (peer.tls && (config.pin(peer.host, peer.port).isEmpty() || !peer.candidatePin.isEmpty())) {
-        detailText = tr("Please confirm the certificate first");
-        emit changed();
-        return;
-    }
     QString id = callId;
     currentState = CallState::Connecting;
     arm(12000, tr("The audio connection failed"));
@@ -1516,7 +1446,6 @@ void Engine::checkDirect(const QString &key) {
     request.setTransferTimeout(Relay::SETTLE_MS - 500);
     if (at.tls) request.setSslConfiguration(Tls::client());
     QNetworkReply *reply = net.get(request);
-    if (at.tls) Tls::guard(reply, config.pin(at.host, at.port));
     connect(reply, &QNetworkReply::finished, this, [this, reply, key, at, id = p.id] {
         reply->deleteLater();
         auto it = peers.find(key);

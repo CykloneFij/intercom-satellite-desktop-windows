@@ -34,8 +34,6 @@ public:
     void leaveFullScreen();
 
 signals:
-    /** The caller's certificate is to be confirmed before answering. */
-    void trustRequested();
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -59,7 +57,7 @@ private:
     QLabel *overline, *avatar, *name, *status, *timer, *hint, *far, *self;
     QWidget *video;
     LevelDots *meter;
-    QPushButton *trust, *answer, *answerVideo, *decline, *talk, *pushToTalk, *mute, *camera,
+    QPushButton *answer, *answerVideo, *decline, *talk, *pushToTalk, *mute, *camera,
         *end;
     QTimer *ticker;
     QPushButton *fullButton;

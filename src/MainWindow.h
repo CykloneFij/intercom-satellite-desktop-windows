@@ -66,8 +66,6 @@ private:
     void addKiosk();
     /** The kiosk's name and symbol in this app, as the Android app's Edit; no name: its own. */
     void editKiosk(const Peer &p);
-    /** Shows a certificate's fingerprint; true when the user trusts it. */
-    bool confirmCertificate(const Peer &p);
     void incoming(const QString &name, bool video);
     void quit();
     QString fingerprint() const;

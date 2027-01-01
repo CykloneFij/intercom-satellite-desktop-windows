@@ -57,12 +57,6 @@ public:
     QByteArray certificate() const;
     QByteArray certificateKey() const;
     void setCertificate(const QByteArray &certificate, const QByteArray &key);
-    /** The confirmed certificate of the peer at host:port, empty when none is. */
-    QString pin(const QString &host, int port) const;
-    /** Confirms a certificate; the device's pins on other hosts go, it has moved. */
-    void setPin(const QString &host, int port, const QString &pin, const QString &id);
-    /** The pin at host:port matched again, which keeps it from expiring. */
-    void pinUsed(const QString &host, int port);
 
     /** Calls away from home through the gateway's relay in Home Assistant. */
     bool relayOn() const;
@@ -93,10 +87,10 @@ public:
     QJsonArray history() const;
     void addHistory(const QJsonObject &entry);
     void clearHistory();
-    /** Drops what is kept about a device the user removed: its name and its pins. */
+    /** Drops what is kept about a device the user removed: its name. */
     void forget(const Peer &p);
 
-    /** Known names and pins unused for this long are dropped at start. */
+    /** Known names unused for this long are dropped at start. */
     static constexpr qint64 EXPIRY_MS = 30LL * 24 * 3600 * 1000;
 
 private:
@@ -104,7 +98,7 @@ private:
     void protect();
     /** Records a use of the group, at most once an hour so checks don't keep writing. */
     void touch(const QString &group);
-    /** Drops expired known names and pins. */
+    /** Drops expired known names. */
     void prune();
 
     std::unique_ptr<QSettings> store;

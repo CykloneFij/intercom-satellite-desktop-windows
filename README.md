@@ -50,7 +50,7 @@ The kiosks in the screenshots are simulated, and the kitchen is a drawing.
 - Video in both directions, from a camera through Qt Multimedia or from a test pattern. Video is H.264 through FFmpeg.
 - A video call in full screen, with **Full screen**, F11 or a double click on the picture, and the call's controls along the bottom.
 - Calls away from home through your own Home Assistant, with the [Intercom Gateway for Kiosk Satellite](https://github.com/meiser79/intercom-gateway) app.
-- Encrypted calls (TLS), like Kiosk Satellite's "Encrypt communications", with each kiosk's certificate confirmed once by its fingerprint.
+- Encrypted calls (TLS), like Kiosk Satellite's "Encrypt communications".
 - Do not disturb and the option to refuse announcements.
 - English and German.
 
@@ -83,7 +83,7 @@ Turn on **TLS encryption** in **Settings** when the kiosks have "Encrypt communi
 
 With TLS on, calls come in encrypted on the port after the plain one, so 2325 by default, and a firewall has to let in that port too. The plain port then only tells other devices where to find the encrypted one.
 
-The Desktop App makes its own certificate the first time TLS is turned on. Kiosks have certificates of their own, which no authority signs. So the first time the app sees a kiosk's certificate, the kiosk shows **Confirm certificate**. Choose it and compare the SHA-256 fingerprint shown with the one on the kiosk before you choose **Trust**. After that, only this certificate is accepted for that kiosk. If a kiosk ever shows another certificate, it asks for confirmation again. A kiosk that calls the Desktop App before its certificate is confirmed shows **Confirm certificate** on the call screen, and the call can be answered only after that.
+The Desktop App makes its own certificate the first time TLS is turned on. Kiosks have certificates of their own, which no authority signs. Like the kiosks among themselves, the app takes them without a confirmation: TLS keeps calls from being overheard, and the intercom key decides who may call.
 
 ## Calls away from home
 

@@ -116,7 +116,6 @@ CallView::CallView(QWidget *parent) : QWidget(parent) {
     hint->setAlignment(Qt::AlignCenter);
     hint->setWordWrap(true);
 
-    trust = button("tonal", tr("Confirm certificate"), this);
     answer = button("primary", tr("Answer"), this);
     answerVideo = button("tonal", tr("Answer with video"), this);
     decline = button("danger", tr("Decline"), this);
@@ -136,7 +135,6 @@ CallView::CallView(QWidget *parent) : QWidget(parent) {
     fullButton->setToolTip(tr("Full screen (F11)"));
     connect(fullButton, &QPushButton::clicked, this, &CallView::enterFullScreen);
 
-    connect(trust, &QPushButton::clicked, this, &CallView::trustRequested);
     connect(answer, &QPushButton::clicked, this, [this] { engine->answer(false); });
     connect(answerVideo, &QPushButton::clicked, this, [this] { engine->answer(true); });
     connect(decline, &QPushButton::clicked, this, [this] { engine->decline(); });
@@ -185,7 +183,6 @@ CallView::CallView(QWidget *parent) : QWidget(parent) {
     layout->addWidget(card);
     layout->addWidget(hint);
     layout->addWidget(talk);
-    layout->addWidget(trust);
     layout->addLayout(ringRow);
     layout->addWidget(decline);
     layout->addLayout(controls);
@@ -193,7 +190,7 @@ CallView::CallView(QWidget *parent) : QWidget(parent) {
     layout->addStretch(1);
 
     // Shown by render(); hidden until then, they'd make the window as tall as all of them.
-    for (QWidget *w : std::initializer_list<QWidget *>{video, hint, talk, trust, answer, answerVideo,
+    for (QWidget *w : std::initializer_list<QWidget *>{video, hint, talk, answer, answerVideo,
                                                         decline, pushToTalk, mute, camera,
                                                         fullButton})
         w->hide();
@@ -290,7 +287,6 @@ void CallView::render() {
     bool canTalk = live && !engine->handsFree() && engine->microphoneAvailable();
     hint->setVisible(canTalk);
     talk->setVisible(canTalk);
-    trust->setVisible(ringing && !engine->callPeer().candidatePin.isEmpty());
     answer->setVisible(ringing);
     answerVideo->setVisible(ringing && videoCall);
     decline->setVisible(ringing);

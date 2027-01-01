@@ -9,17 +9,17 @@
         <translation>Keine Audioausgabe</translation>
     </message>
     <message>
-        <location filename="../src/Audio.cpp" line="38"/>
+        <location filename="../src/Audio.cpp" line="45"/>
         <source>Audio output unavailable</source>
         <translation>Audioausgabe nicht verfügbar</translation>
     </message>
     <message>
-        <location filename="../src/Audio.cpp" line="45"/>
+        <location filename="../src/Audio.cpp" line="52"/>
         <source>No microphone</source>
         <translation>Kein Mikrofon</translation>
     </message>
     <message>
-        <location filename="../src/Audio.cpp" line="51"/>
+        <location filename="../src/Audio.cpp" line="58"/>
         <source>Microphone unavailable</source>
         <translation>Mikrofon nicht verfügbar</translation>
     </message>
@@ -27,74 +27,69 @@
 <context>
     <name>CallView</name>
     <message>
-        <location filename="../src/CallView.cpp" line="130"/>
+        <location filename="../src/CallView.cpp" line="129"/>
         <source>Mute</source>
         <translation>Stumm</translation>
     </message>
     <message>
         <location filename="../src/CallView.cpp" line="119"/>
-        <source>Confirm certificate</source>
-        <translation>Zertifikat bestätigen</translation>
-    </message>
-    <message>
-        <location filename="../src/CallView.cpp" line="120"/>
         <source>Answer</source>
         <translation>Annehmen</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="121"/>
+        <location filename="../src/CallView.cpp" line="120"/>
         <source>Answer with video</source>
         <translation>Mit Video annehmen</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="122"/>
+        <location filename="../src/CallView.cpp" line="121"/>
         <source>Decline</source>
         <translation>Ablehnen</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="127"/>
+        <location filename="../src/CallView.cpp" line="126"/>
         <source>Push to talk</source>
         <translation>Push-to-Talk</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="132"/>
+        <location filename="../src/CallView.cpp" line="131"/>
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="134"/>
-        <location filename="../src/CallView.cpp" line="303"/>
+        <location filename="../src/CallView.cpp" line="133"/>
+        <location filename="../src/CallView.cpp" line="301"/>
         <source>End</source>
         <translation>Beenden</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="269"/>
+        <location filename="../src/CallView.cpp" line="266"/>
         <source>Incoming call</source>
         <translation>Eingehender Anruf</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="271"/>
+        <location filename="../src/CallView.cpp" line="268"/>
         <source>Intercom call</source>
         <translation>Intercom-Anruf</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="275"/>
+        <location filename="../src/CallView.cpp" line="272"/>
         <source>Calling …</source>
         <translation>Wird angerufen …</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="276"/>
+        <location filename="../src/CallView.cpp" line="273"/>
         <source>Video call</source>
         <translation>Videoanruf</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="277"/>
-        <location filename="../src/CallView.cpp" line="278"/>
+        <location filename="../src/CallView.cpp" line="274"/>
+        <location filename="../src/CallView.cpp" line="276"/>
         <source>Connecting …</source>
         <translation>Wird verbunden …</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="270"/>
+        <location filename="../src/CallView.cpp" line="267"/>
         <source>Announcement</source>
         <translation>Durchsage</translation>
     </message>
@@ -104,12 +99,12 @@
         <translation>Sprachpegel</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="136"/>
+        <location filename="../src/CallView.cpp" line="135"/>
         <source>Full screen (F11)</source>
         <translation>Vollbild (F11)</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="135"/>
+        <location filename="../src/CallView.cpp" line="134"/>
         <source>Full screen</source>
         <translation>Vollbild</translation>
     </message>
@@ -119,22 +114,22 @@
         <translation>Halte die Sprechtaste oder die Leertaste, um zu sprechen.</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="123"/>
+        <location filename="../src/CallView.cpp" line="122"/>
         <source>Hold to talk</source>
         <translation>Zum Sprechen halten</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="276"/>
+        <location filename="../src/CallView.cpp" line="273"/>
         <source>wants to talk to you</source>
         <translation>möchte mit dir sprechen</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="303"/>
+        <location filename="../src/CallView.cpp" line="301"/>
         <source>End announcement</source>
         <translation>Durchsage beenden</translation>
     </message>
     <message>
-        <location filename="../src/CallView.cpp" line="364"/>
+        <location filename="../src/CallView.cpp" line="362"/>
         <source>Camera off</source>
         <translation>Kamera aus</translation>
     </message>
@@ -172,7 +167,7 @@
     </message>
     <message>
         <location filename="../src/Engine.cpp" line="235"/>
-        <location filename="../src/Engine.cpp" line="1134"/>
+        <location filename="../src/Engine.cpp" line="1105"/>
         <source>Unknown kiosk</source>
         <translation>Unbekannter Kiosk</translation>
     </message>
@@ -192,202 +187,192 @@
         <translation>Kein lokales Netzwerk</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="388"/>
+        <location filename="../src/Engine.cpp" line="379"/>
         <source>Identity at port %1</source>
         <translation>Identität an Port %1</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="391"/>
+        <location filename="../src/Engine.cpp" line="382"/>
         <source>not an intercom</source>
         <translation>kein Intercom-Gerät</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="414"/>
+        <location filename="../src/Engine.cpp" line="405"/>
         <source>Invalid port %1</source>
         <translation>Ungültiger Port %1</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="451"/>
-        <source>TLS at port %1: %2</source>
-        <translation>TLS an Port %1: %2</translation>
-    </message>
-    <message>
-        <location filename="../src/Engine.cpp" line="538"/>
+        <location filename="../src/Engine.cpp" line="481"/>
         <source>Different intercom key</source>
         <translation>Anderer Intercom-Schlüssel</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="539"/>
+        <location filename="../src/Engine.cpp" line="482"/>
         <source>TLS setting differs</source>
         <translation>TLS-Einstellung unterschiedlich</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="540"/>
+        <location filename="../src/Engine.cpp" line="483"/>
         <source>Busy</source>
         <translation>Besetzt</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="541"/>
+        <location filename="../src/Engine.cpp" line="484"/>
         <source>Do not disturb</source>
         <translation>Nicht stören</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="542"/>
+        <location filename="../src/Engine.cpp" line="485"/>
         <source>Intercom is off</source>
         <translation>Intercom ausgeschaltet</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="543"/>
-        <location filename="../src/Engine.cpp" line="814"/>
+        <location filename="../src/Engine.cpp" line="486"/>
+        <location filename="../src/Engine.cpp" line="782"/>
         <source>Call declined</source>
         <translation>Anruf abgelehnt</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="544"/>
+        <location filename="../src/Engine.cpp" line="487"/>
         <source>Not answered</source>
         <translation>Nicht angenommen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="545"/>
+        <location filename="../src/Engine.cpp" line="488"/>
         <source>Caller hung up</source>
         <translation>Anruf abgebrochen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="546"/>
-        <location filename="../src/Engine.cpp" line="819"/>
-        <location filename="../src/Engine.cpp" line="1052"/>
-        <location filename="../src/Engine.cpp" line="1094"/>
+        <location filename="../src/Engine.cpp" line="489"/>
+        <location filename="../src/Engine.cpp" line="787"/>
+        <location filename="../src/Engine.cpp" line="1023"/>
+        <location filename="../src/Engine.cpp" line="1065"/>
         <source>Call ended</source>
         <translation>Gespräch beendet</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="547"/>
+        <location filename="../src/Engine.cpp" line="490"/>
         <source>Not available</source>
         <translation>Nicht verfügbar</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="570"/>
+        <location filename="../src/Engine.cpp" line="513"/>
         <source>No answer</source>
         <translation>Nicht angenommen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="580"/>
+        <location filename="../src/Engine.cpp" line="553"/>
         <source>Kiosk not reachable</source>
         <translation>Kiosk nicht erreichbar</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="613"/>
-        <location filename="../src/Engine.cpp" line="660"/>
+        <location filename="../src/Engine.cpp" line="593"/>
+        <location filename="../src/Engine.cpp" line="640"/>
         <source>Not reachable</source>
         <translation>Nicht erreichbar</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="619"/>
-        <location filename="../src/Engine.cpp" line="682"/>
+        <location filename="../src/Engine.cpp" line="599"/>
+        <location filename="../src/Engine.cpp" line="662"/>
         <source>Connecting …</source>
         <translation>Wird verbunden …</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="622"/>
+        <location filename="../src/Engine.cpp" line="602"/>
         <source>No kiosk reachable for an announcement</source>
         <translation>Kein Kiosk für eine Durchsage erreichbar</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="635"/>
-        <location filename="../src/Engine.cpp" line="1303"/>
+        <location filename="../src/Engine.cpp" line="615"/>
+        <location filename="../src/Engine.cpp" line="1280"/>
         <source>Announcement</source>
         <translation>Durchsage</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="638"/>
+        <location filename="../src/Engine.cpp" line="618"/>
         <source>No kiosk connected</source>
         <translation>Kein Kiosk verbunden</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="668"/>
+        <location filename="../src/Engine.cpp" line="648"/>
         <source>%1 of %2 connected</source>
         <translation>%1 von %2 verbunden</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="685"/>
+        <location filename="../src/Engine.cpp" line="665"/>
         <source>No kiosk is listening any more</source>
         <translation>Kein Kiosk hört mehr zu</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="710"/>
-        <location filename="../src/Engine.cpp" line="1096"/>
+        <location filename="../src/Engine.cpp" line="690"/>
+        <location filename="../src/Engine.cpp" line="1067"/>
         <source>Connected</source>
         <translation>Verbunden</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="724"/>
-        <location filename="../src/Engine.cpp" line="966"/>
+        <location filename="../src/Engine.cpp" line="704"/>
+        <location filename="../src/Engine.cpp" line="936"/>
         <source>Connection ended</source>
         <translation>Verbindung beendet</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="773"/>
+        <location filename="../src/Engine.cpp" line="753"/>
         <source>The announcement did not connect</source>
         <translation>Die Durchsage kam nicht zustande</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="776"/>
-        <location filename="../src/Engine.cpp" line="1306"/>
-        <location filename="../src/Engine.cpp" line="1312"/>
-        <location filename="../src/Engine.cpp" line="1327"/>
-        <location filename="../src/Engine.cpp" line="1365"/>
+        <location filename="../src/Engine.cpp" line="756"/>
+        <location filename="../src/Engine.cpp" line="1284"/>
+        <location filename="../src/Engine.cpp" line="1290"/>
+        <location filename="../src/Engine.cpp" line="1309"/>
+        <location filename="../src/Engine.cpp" line="1349"/>
         <source>Missed call</source>
         <translation>Anruf verpasst</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="795"/>
-        <source>Please confirm the certificate first</source>
-        <translation>Bitte zuerst das Zertifikat bestätigen</translation>
-    </message>
-    <message>
-        <location filename="../src/Engine.cpp" line="801"/>
-        <location filename="../src/Engine.cpp" line="847"/>
+        <location filename="../src/Engine.cpp" line="769"/>
+        <location filename="../src/Engine.cpp" line="816"/>
         <source>The audio connection failed</source>
         <translation>Die Audioverbindung ist fehlgeschlagen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="809"/>
+        <location filename="../src/Engine.cpp" line="777"/>
         <source>The kiosk did not take the answer</source>
         <translation>Der Kiosk hat die Annahme nicht bestätigt</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="819"/>
+        <location filename="../src/Engine.cpp" line="787"/>
         <source>Call cancelled</source>
         <translation>Anruf abgebrochen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="836"/>
+        <location filename="../src/Engine.cpp" line="804"/>
         <source>Closed by the kiosk</source>
         <translation>Vom Kiosk beendet</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="879"/>
+        <location filename="../src/Engine.cpp" line="848"/>
         <source>Audio connection failed: %1</source>
         <translation>Audioverbindung fehlgeschlagen: %1</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="915"/>
+        <location filename="../src/Engine.cpp" line="885"/>
         <source>Listening only: %1</source>
         <translation>Nur zuhören: %1</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="992"/>
+        <location filename="../src/Engine.cpp" line="962"/>
         <source>Reconnecting …</source>
         <translation>Verbindung wird wiederhergestellt …</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="994"/>
-        <location filename="../src/Engine.cpp" line="1054"/>
+        <location filename="../src/Engine.cpp" line="964"/>
+        <location filename="../src/Engine.cpp" line="1025"/>
         <source>The connection was lost</source>
         <translation>Die Verbindung ist abgerissen</translation>
     </message>
     <message>
-        <location filename="../src/Engine.cpp" line="1096"/>
+        <location filename="../src/Engine.cpp" line="1067"/>
         <source>%1 is speaking</source>
         <translation>%1 spricht</translation>
     </message>
@@ -430,12 +415,12 @@
         <translation>Vollbild beenden</translation>
     </message>
     <message>
-        <location filename="../src/FullScreenView.cpp" line="210"/>
+        <location filename="../src/FullScreenView.cpp" line="211"/>
         <source>Camera off</source>
         <translation>Kamera aus</translation>
     </message>
     <message>
-        <location filename="../src/FullScreenView.cpp" line="211"/>
+        <location filename="../src/FullScreenView.cpp" line="212"/>
         <source>Waiting for the picture …</source>
         <translation>Warte auf das Bild …</translation>
     </message>
@@ -524,10 +509,10 @@
     </message>
     <message>
         <location filename="../src/MainWindow.cpp" line="42"/>
-        <location filename="../src/MainWindow.cpp" line="126"/>
-        <location filename="../src/MainWindow.cpp" line="131"/>
-        <location filename="../src/MainWindow.cpp" line="280"/>
-        <location filename="../src/MainWindow.cpp" line="370"/>
+        <location filename="../src/MainWindow.cpp" line="125"/>
+        <location filename="../src/MainWindow.cpp" line="130"/>
+        <location filename="../src/MainWindow.cpp" line="279"/>
+        <location filename="../src/MainWindow.cpp" line="366"/>
         <source>Do not disturb</source>
         <translation>Nicht stören</translation>
     </message>
@@ -542,156 +527,150 @@
         <translation>TLS-Einstellung unterschiedlich</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="45"/>
-        <location filename="../src/MainWindow.cpp" line="496"/>
-        <source>Confirm certificate</source>
-        <translation>Zertifikat bestätigen</translation>
-    </message>
-    <message>
-        <location filename="../src/MainWindow.cpp" line="196"/>
-        <location filename="../src/MainWindow.cpp" line="273"/>
+        <location filename="../src/MainWindow.cpp" line="195"/>
+        <location filename="../src/MainWindow.cpp" line="272"/>
         <source>Start announcement</source>
         <translation>Durchsage starten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="202"/>
-        <location filename="../src/MainWindow.cpp" line="580"/>
-        <location filename="../src/MainWindow.cpp" line="602"/>
+        <location filename="../src/MainWindow.cpp" line="201"/>
+        <location filename="../src/MainWindow.cpp" line="568"/>
+        <location filename="../src/MainWindow.cpp" line="590"/>
         <source>Add kiosk</source>
         <translation>Kiosk hinzufügen</translation>
     </message>
     <message>
+        <location filename="../src/MainWindow.cpp" line="165"/>
         <location filename="../src/MainWindow.cpp" line="166"/>
-        <location filename="../src/MainWindow.cpp" line="167"/>
         <source>Refresh</source>
         <translation>Aktualisieren</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="82"/>
+        <location filename="../src/MainWindow.cpp" line="81"/>
         <source>Living room</source>
         <translation>Wohnzimmer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="83"/>
+        <location filename="../src/MainWindow.cpp" line="82"/>
         <source>Kitchen</source>
         <translation>Küche</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="84"/>
+        <location filename="../src/MainWindow.cpp" line="83"/>
         <source>Dining room</source>
         <translation>Esszimmer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="85"/>
+        <location filename="../src/MainWindow.cpp" line="84"/>
         <source>Bedroom</source>
         <translation>Schlafzimmer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="86"/>
+        <location filename="../src/MainWindow.cpp" line="85"/>
         <source>Children&apos;s room</source>
         <translation>Kinderzimmer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="87"/>
+        <location filename="../src/MainWindow.cpp" line="86"/>
         <source>Office</source>
         <translation>Büro</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="88"/>
+        <location filename="../src/MainWindow.cpp" line="87"/>
         <source>Bathroom</source>
         <translation>Bad</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="89"/>
+        <location filename="../src/MainWindow.cpp" line="88"/>
         <source>Entrance</source>
         <translation>Eingang</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="90"/>
+        <location filename="../src/MainWindow.cpp" line="89"/>
         <source>Garage</source>
         <translation>Garage</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="91"/>
+        <location filename="../src/MainWindow.cpp" line="90"/>
         <source>Garden</source>
         <translation>Garten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="92"/>
+        <location filename="../src/MainWindow.cpp" line="91"/>
         <source>Stairs</source>
         <translation>Treppe</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="93"/>
+        <location filename="../src/MainWindow.cpp" line="92"/>
         <source>Mobile phone</source>
         <translation>Handy</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="94"/>
+        <location filename="../src/MainWindow.cpp" line="93"/>
         <source>Tablet</source>
         <translation>Tablet</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="95"/>
+        <location filename="../src/MainWindow.cpp" line="94"/>
         <source>Computer</source>
         <translation>Computer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="96"/>
+        <location filename="../src/MainWindow.cpp" line="95"/>
         <source>Home</source>
         <translation>Zuhause</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="160"/>
+        <location filename="../src/MainWindow.cpp" line="159"/>
         <source>Kiosks</source>
         <translation>Kiosks</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="221"/>
-        <location filename="../src/MainWindow.cpp" line="281"/>
-        <location filename="../src/MainWindow.cpp" line="698"/>
+        <location filename="../src/MainWindow.cpp" line="220"/>
+        <location filename="../src/MainWindow.cpp" line="280"/>
+        <location filename="../src/MainWindow.cpp" line="673"/>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
     <message>
+        <location filename="../src/MainWindow.cpp" line="146"/>
         <location filename="../src/MainWindow.cpp" line="147"/>
-        <location filename="../src/MainWindow.cpp" line="148"/>
-        <location filename="../src/MainWindow.cpp" line="287"/>
+        <location filename="../src/MainWindow.cpp" line="286"/>
         <source>Quit</source>
         <translation>Beenden</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="326"/>
+        <location filename="../src/MainWindow.cpp" line="322"/>
         <source>Missed call</source>
         <translation>Anruf verpasst</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="367"/>
+        <location filename="../src/MainWindow.cpp" line="363"/>
         <source>You are offline</source>
         <translation>Du bist offline</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="370"/>
+        <location filename="../src/MainWindow.cpp" line="366"/>
         <source>You are reachable</source>
         <translation>Du bist erreichbar</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="377"/>
+        <location filename="../src/MainWindow.cpp" line="373"/>
         <source>no network</source>
         <translation>kein Netzwerk</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="378"/>
+        <location filename="../src/MainWindow.cpp" line="374"/>
         <source>encrypted (TLS)</source>
         <translation>verschlüsselt (TLS)</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="395"/>
+        <location filename="../src/MainWindow.cpp" line="391"/>
         <source>Kiosks can&apos;t be found automatically (%1); add them by address.</source>
         <translation>Kiosks werden nicht automatisch gefunden (%1); füge sie über ihre Adresse hinzu.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="434"/>
+        <location filename="../src/MainWindow.cpp" line="430"/>
         <source>Looking for kiosks …
 
 If none shows up, add one by its address.</source>
@@ -700,161 +679,134 @@ If none shows up, add one by its address.</source>
 Wenn keiner erscheint, füge ihn über seine Adresse hinzu.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="455"/>
+        <location filename="../src/MainWindow.cpp" line="451"/>
         <source>More</source>
         <translation>Mehr</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="459"/>
+        <location filename="../src/MainWindow.cpp" line="455"/>
         <source>Announcement</source>
         <translation>Durchsage</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="618"/>
+        <location filename="../src/MainWindow.cpp" line="606"/>
         <source>Symbol</source>
         <translation>Symbol</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="468"/>
-        <location filename="../src/MainWindow.cpp" line="470"/>
+        <location filename="../src/MainWindow.cpp" line="464"/>
+        <location filename="../src/MainWindow.cpp" line="466"/>
         <source>Remove</source>
         <translation>Entfernen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="219"/>
-        <location filename="../src/MainWindow.cpp" line="278"/>
+        <location filename="../src/MainWindow.cpp" line="218"/>
+        <location filename="../src/MainWindow.cpp" line="277"/>
         <source>Calls</source>
         <translation>Anrufe</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="258"/>
+        <location filename="../src/MainWindow.cpp" line="257"/>
         <source>Answer</source>
         <translation>Annehmen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="263"/>
+        <location filename="../src/MainWindow.cpp" line="262"/>
         <source>Decline</source>
         <translation>Ablehnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="267"/>
-        <location filename="../src/MainWindow.cpp" line="550"/>
+        <location filename="../src/MainWindow.cpp" line="266"/>
+        <location filename="../src/MainWindow.cpp" line="538"/>
         <source>End</source>
         <translation>Auflegen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="272"/>
+        <location filename="../src/MainWindow.cpp" line="271"/>
         <source>Open window</source>
         <translation>Fenster öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="375"/>
+        <location filename="../src/MainWindow.cpp" line="371"/>
         <source>%1 · Via Home Assistant</source>
         <translation>%1 · Über Home Assistant</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="392"/>
+        <location filename="../src/MainWindow.cpp" line="388"/>
         <source>Calls away from home: %1</source>
         <translation>Anrufe von unterwegs: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="465"/>
-        <location filename="../src/MainWindow.cpp" line="607"/>
+        <location filename="../src/MainWindow.cpp" line="461"/>
+        <location filename="../src/MainWindow.cpp" line="595"/>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="469"/>
+        <location filename="../src/MainWindow.cpp" line="465"/>
         <source>Remove kiosk</source>
         <translation>Kiosk entfernen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="470"/>
+        <location filename="../src/MainWindow.cpp" line="466"/>
         <source>Remove this kiosk from the list?</source>
         <translation>Diesen Kiosk aus der Liste entfernen?</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="505"/>
+        <location filename="../src/MainWindow.cpp" line="493"/>
         <source>Info</source>
         <translation>Info</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="513"/>
-        <location filename="../src/MainWindow.cpp" line="514"/>
+        <location filename="../src/MainWindow.cpp" line="501"/>
+        <location filename="../src/MainWindow.cpp" line="502"/>
         <source>Call</source>
         <comment>button</comment>
         <translation>Anrufen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="523"/>
-        <location filename="../src/MainWindow.cpp" line="524"/>
+        <location filename="../src/MainWindow.cpp" line="511"/>
+        <location filename="../src/MainWindow.cpp" line="512"/>
         <source>Video</source>
         <translation>Video</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="550"/>
+        <location filename="../src/MainWindow.cpp" line="538"/>
         <source>End announcement</source>
         <translation>Durchsage beenden</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="582"/>
+        <location filename="../src/MainWindow.cpp" line="570"/>
         <source>Address of the kiosk, for example 192.168.1.50 or kitchen.local. Port 2324 is used; for another port, add it after a colon, for example 192.168.1.50:2400.</source>
         <translation>Adresse des Kiosks, zum Beispiel 192.168.1.50 oder kueche.local. Verwendet wird Port 2324; für einen anderen Port hänge ihn mit einem Doppelpunkt an, zum Beispiel 192.168.1.50:2400.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="608"/>
+        <location filename="../src/MainWindow.cpp" line="596"/>
         <source>Room name</source>
         <translation>Raumname</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="613"/>
+        <location filename="../src/MainWindow.cpp" line="601"/>
         <source>Leave it empty for the kiosk&apos;s own name.</source>
         <translation>Leer lassen für den eigenen Namen des Kiosks.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="673"/>
-        <source>Verify kiosk certificate</source>
-        <translation>Kiosk-Zertifikat prüfen</translation>
-    </message>
-    <message>
         <location filename="../src/MainWindow.cpp" line="674"/>
-        <source>%1
-%2:%3
-
-SHA-256:
-%4
-
-Compare this fingerprint with the kiosk’s certificate. After you confirm, only this certificate is accepted.</source>
-        <translation>%1
-%2:%3
-
-SHA-256:
-%4
-
-Vergleiche diesen Fingerabdruck mit dem Zertifikat des Kiosks. Nach Bestätigung wird nur dieses Zertifikat akzeptiert.</translation>
-    </message>
-    <message>
-        <location filename="../src/MainWindow.cpp" line="679"/>
-        <source>Trust</source>
-        <translation>Vertrauen</translation>
-    </message>
-    <message>
-        <location filename="../src/MainWindow.cpp" line="699"/>
         <source>The intercom restarts with the new settings, which ends the call. Restart now?</source>
         <translation>Intercom startet mit den neuen Einstellungen neu, das beendet das Gespräch. Jetzt neu starten?</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="701"/>
+        <location filename="../src/MainWindow.cpp" line="676"/>
         <source>Restart</source>
         <translation>Neu starten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="714"/>
+        <location filename="../src/MainWindow.cpp" line="689"/>
         <source>Video call</source>
         <translation>Videoanruf</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="714"/>
+        <location filename="../src/MainWindow.cpp" line="689"/>
         <source>Call</source>
         <comment>incoming</comment>
         <translation>Anruf</translation>
@@ -1126,24 +1078,14 @@ Vergleiche diesen Fingerabdruck mit dem Zertifikat des Kiosks. Nach Bestätigung
 <context>
     <name>Tls</name>
     <message>
-        <location filename="../src/Tls.cpp" line="70"/>
+        <location filename="../src/Tls.cpp" line="53"/>
         <source>TLS is not available on this system</source>
         <translation>TLS ist auf diesem System nicht verfügbar</translation>
     </message>
     <message>
-        <location filename="../src/Tls.cpp" line="78"/>
+        <location filename="../src/Tls.cpp" line="61"/>
         <source>Could not create a certificate</source>
         <translation>Das Zertifikat konnte nicht erstellt werden</translation>
-    </message>
-    <message>
-        <location filename="../src/Tls.cpp" line="143"/>
-        <source>No certificate</source>
-        <translation>Kein Zertifikat</translation>
-    </message>
-    <message>
-        <location filename="../src/Tls.cpp" line="151"/>
-        <source>No answer within %1 seconds</source>
-        <translation>Keine Antwort innerhalb von %1 Sekunden</translation>
     </message>
 </context>
 <context>

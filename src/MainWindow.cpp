@@ -42,7 +42,6 @@ QString describe(Peer::Status s) {
     case Peer::Status::Dnd: return MainWindow::tr("Do not disturb");
     case Peer::Status::KeyMismatch: return MainWindow::tr("Different intercom key");
     case Peer::Status::TlsMismatch: return MainWindow::tr("TLS setting differs");
-    case Peer::Status::ConfirmCert: return MainWindow::tr("Confirm certificate");
     }
     return {};
 }
@@ -319,9 +318,6 @@ void MainWindow::startEngine() {
     callView->setEngine(engine.get());
     connect(engine.get(), &Engine::changed, this, &MainWindow::render);
     connect(engine.get(), &Engine::incomingCall, this, &MainWindow::incoming);
-    connect(callView, &CallView::trustRequested, engine.get(), [this] {
-        if (engine && confirmCertificate(engine->callPeer())) engine->trustCaller();
-    });
     connect(engine.get(), &Engine::missedCall, this, [this](const QString &name) {
         if (tray) tray->showMessage(tr("Missed call"), name, QSystemTrayIcon::Information, 15000);
     });
@@ -341,7 +337,7 @@ QString MainWindow::fingerprint() const {
     if (engine)
         for (const Peer &p : engine->peerList())
             f += "|" + p.key + p.id + p.name + QString::number(int(p.status)) +
-                 QString::number(p.video) + QString::number(p.viaRelay) + p.candidatePin +
+                 QString::number(p.video) + QString::number(p.viaRelay) +
                  p.problem;
     return f;
 }
@@ -492,15 +488,7 @@ void MainWindow::renderKiosks() {
         auto *row = new QHBoxLayout;
         row->setContentsMargins(0, 0, 8, 0);
         row->setSpacing(10);
-        if (p.status == Peer::Status::ConfirmCert) {
-            auto *trust = new QPushButton(tr("Confirm certificate"));
-            trust->setObjectName("tonal");
-            Peer shown = p;
-            connect(trust, &QPushButton::clicked, this, [this, shown] {
-                if (engine && confirmCertificate(shown)) engine->trust(shown.key);
-            });
-            row->addWidget(trust);
-        } else if (!p.ready) {
+        if (!p.ready) {
             // Like the Android app: why the kiosk can't be called, instead of a dead button.
             auto *info = new QPushButton(tr("Info"));
             info->setObjectName("tonal");
@@ -664,19 +652,6 @@ void MainWindow::editKiosk(const Peer &p) {
         config.setRoomIcon(p.id, chosen->property("room").toString());
     lastFingerprint.clear();
     render();
-}
-
-bool MainWindow::confirmCertificate(const Peer &p) {
-    if (p.candidatePin.isEmpty()) return false;
-    QString name = p.name.isEmpty() ? p.host : p.name;
-    return Theme::message(
-        this, tr("Verify kiosk certificate"),
-        tr("%1\n%2:%3\n\nSHA-256:\n%4\n\nCompare this fingerprint with the kiosk’s certificate. "
-           "After you confirm, only this certificate is accepted.")
-            .arg(name, p.host)
-            .arg(p.candidatePort)
-            .arg(p.candidatePin),
-        tr("Trust"), true);
 }
 
 void MainWindow::showHistory() {

@@ -155,6 +155,32 @@ private slots:
         QVERIFY(p.viaRelay);
         QVERIFY(p.other() == home);
     }
+
+    void aKioskAtItsHomeAddressMeansHome() {
+        QVERIFY(Peer::atHome(QList<Peer>{ready("10.0.0.5", "10.0.0.5")}));
+    }
+
+    void aKioskThatCameAlongToAnotherNetworkDoesNotMeanHome() {
+        // Both on a friend's Wi-Fi: the gateway names the kiosk's address at home.
+        QVERIFY(!Peer::atHome(QList<Peer>{ready("192.168.1.20", "10.0.0.5")}));
+        // Nor does one the gateway does not know.
+        Peer away = ready("10.0.0.6", "10.0.0.6");
+        away.ready = false;
+        QVERIFY(!Peer::atHome(QList<Peer>{ready("192.168.1.21", QString()), away}));
+    }
+
+    void beforeTheGatewayNamesItsKiosksNoneMeansHome() {
+        // Started on a friend's Wi-Fi with a kiosk that came along: the relay connects first.
+        QVERIFY(!Peer::atHome(QList<Peer>{ready("192.168.1.20", QString())}));
+    }
+
+private:
+    static Peer ready(const QString &host, const QString &home) {
+        Peer p(host, 2324, false);
+        p.ready = true;
+        if (!home.isEmpty()) p.relayed = {home, 2324, false, true};
+        return p;
+    }
 };
 
 QTEST_GUILESS_MAIN(KioskListTest)

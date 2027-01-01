@@ -87,6 +87,18 @@ struct Peer {
                QString::number(admin ? adminPort : port);
     }
 
+    /**
+     * Whether the computer is home: a kiosk answers directly where the gateway says it is at home.
+     * Elsewhere on a network, such as a kiosk that came along to a friend's Wi-Fi, it answers at
+     * another address, and the relay stays for the kiosks at home. Until the gateway named its
+     * kiosks, the relay connects to learn them: a kiosk that answers proves nothing yet.
+     */
+    template <typename Peers> static bool atHome(const Peers &peers) {
+        for (const Peer &p : peers)
+            if (!p.viaRelay && p.ready && !p.relayed.isNull() && p.relayed.host == p.host) return true;
+        return false;
+    }
+
     /** The caller of a request, at the address the request really came from. */
     static Peer from(const QJsonObject &j, const QString &actualHost) {
         Peer p(actualHost, j.value("port").toInt(2324), j.value("tls").toBool());

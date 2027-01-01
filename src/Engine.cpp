@@ -1471,9 +1471,7 @@ void Engine::checkDirect(const QString &key) {
 
 void Engine::updateRelayMode() {
     if (!relay) return;
-    bool home = false;
-    for (const Peer &p : std::as_const(peers))
-        if (!p.viaRelay && p.ready) home = true;
+    bool home = Peer::atHome(std::as_const(peers));
     // During a call the pause waits for its end: it would cut the tunnel the call may run through.
     if (home && active() && relay->state() != Relay::State::Paused) return;
     relay->setPaused(home);
